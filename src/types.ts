@@ -168,6 +168,13 @@ export interface NativeApi {
   pathForFile(file: File): string;
   openBackup(): Promise<string>;
   backupNow(): Promise<{ dir: string; snapshots: number; latest: string; created: string | null }>;
+  restoreBackup(): Promise<{
+    ok: boolean;
+    snapshot?: string;
+    articles?: number;
+    safety?: string;
+    error?: string;
+  }>;
   exportFavorites(format: 'csv' | 'md'): Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
   copy(text: string): Promise<boolean>;
   openExternal(url: string): Promise<boolean>;

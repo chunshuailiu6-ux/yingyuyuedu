@@ -148,6 +148,7 @@ function createPreviewApi(): NativeApi {
     pathForFile: () => '',
     openBackup: async () => '',
     backupNow: async () => ({ dir: '', snapshots: 0, latest: '', created: null }),
+    restoreBackup: async () => ({ ok: false, error: '浏览器预览模式没有备份' }),
     exportFavorites: async () => ({ ok: false, canceled: true }),
     copy: async (text) => {
       await navigator.clipboard?.writeText(text);

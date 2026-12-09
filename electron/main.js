@@ -145,6 +145,23 @@ function registerIpc() {
 
   ipcMain.handle('backup:now', () => runBackup());
 
+  ipcMain.handle('backup:restore', () => {
+    const dataDir = path.join(app.getPath('userData'), 'data');
+    const snapshots = backup.listSnapshots(backupInfo.dir || backupRoot()).filter((name) =>
+      /^\d{8}-\d{6}$/.test(name)
+    );
+    if (!snapshots.length) return { ok: false, error: '还没有可用的备份' };
+    const latest = snapshots[snapshots.length - 1];
+    const result = backup.restore(backupInfo.dir || backupRoot(), dataDir, latest);
+    if (result.ok) {
+      // 恢复后重新载入数据模型，界面刷新后再读到的就是恢复后的书库
+      store = new Store(dataDir);
+      translate.attachStore(store);
+      runBackup();
+    }
+    return result;
+  });
+
   ipcMain.handle('articles:list', () => store.listArticles());
   ipcMain.handle('articles:get', (_e, id) => store.getArticle(id));
   ipcMain.handle('articles:create', (_e, payload) => store.createArticle(payload || {}));

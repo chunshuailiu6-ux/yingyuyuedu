@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('margin', {
   exportFavorites: (format) => ipcRenderer.invoke('favorites:export', { format }),
   openBackup: () => ipcRenderer.invoke('backup:open'),
   backupNow: () => ipcRenderer.invoke('backup:now'),
+  restoreBackup: () => ipcRenderer.invoke('backup:restore'),
   copy: (text) => ipcRenderer.invoke('clipboard:write', text),
   openExternal: (url) => ipcRenderer.invoke('shell:open', url),
 

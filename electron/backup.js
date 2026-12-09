@@ -71,12 +71,52 @@ function listSnapshots(backupRoot) {
   try {
     return fs
       .readdirSync(backupRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && /^\d{8}-\d{6}$/.test(entry.name))
+      .filter(
+        (entry) =>
+          entry.isDirectory() && /^(\d{8}-\d{6}|manual-[0-9-]+|before-restore-[0-9-]+)$/.test(entry.name)
+      )
       .map((entry) => entry.name)
       .sort();
   } catch {
     return [];
   }
+}
+
+function countArticles(dataDir) {
+  try {
+    return fs.readdirSync(path.join(dataDir, 'articles')).filter((f) => f.endsWith('.json')).length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * 用某一份快照覆盖当前书库。
+ * 覆盖前先把“现在的样子”另存一份，恢复本身也可以反悔。
+ */
+function restore(backupRoot, dataDir, name) {
+  const snapshots = fs
+    .readdirSync(backupRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  const target = name && snapshots.includes(name) ? name : snapshots[snapshots.length - 1];
+  if (!target) return { ok: false, error: '还没有任何备份' };
+
+  const src = path.join(backupRoot, target, 'data');
+  if (!fs.existsSync(src)) return { ok: false, error: '这份备份不完整，换一份再试' };
+  if (countArticles(src) === 0) return { ok: false, error: '这份备份里没有文章' };
+
+  let safetyDir = '';
+  if (fs.existsSync(dataDir) && countArticles(dataDir) > 0) {
+    safetyDir = path.join(backupRoot, `before-restore-${stamp()}`);
+    copyDir(dataDir, path.join(safetyDir, 'data'));
+  }
+
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  copyDir(src, dataDir);
+
+  return { ok: true, snapshot: target, articles: countArticles(dataDir), safety: safetyDir };
 }
 
 /**
@@ -117,13 +157,13 @@ function snapshot(dataDir, backupRoot, options = {}) {
     );
     fs.writeFileSync(stateFile, JSON.stringify({ ...sig, at: Date.now() }), 'utf8');
 
-    const all = listSnapshots(backupRoot);
+    const all = listSnapshots(backupRoot).filter((name) => /^\d{8}-\d{6}$/.test(name));
     for (const old of all.slice(0, Math.max(0, all.length - keep))) {
       fs.rmSync(path.join(backupRoot, old), { recursive: true, force: true });
     }
   }
 
-  const snapshots = listSnapshots(backupRoot);
+  const snapshots = listSnapshots(backupRoot).filter((name) => /^\d{8}-\d{6}$/.test(name));
   const latest = snapshots.length ? snapshots[snapshots.length - 1] : '';
   return {
     dir: backupRoot,
@@ -134,4 +174,4 @@ function snapshot(dataDir, backupRoot, options = {}) {
   };
 }
 
-module.exports = { snapshot, listSnapshots, signature, KEEP };
+module.exports = { snapshot, restore, listSnapshots, countArticles, signature, KEEP };

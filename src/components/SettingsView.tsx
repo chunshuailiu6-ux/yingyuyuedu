@@ -8,9 +8,18 @@ interface Props {
   onClearCache: () => void;
   onExport: (format: 'csv' | 'md') => void;
   onOpenBackup: () => void;
+  onRestoreBackup: () => void;
 }
 
-export function SettingsView({ settings, info, onChange, onClearCache, onExport, onOpenBackup }: Props) {
+export function SettingsView({
+  settings,
+  info,
+  onChange,
+  onClearCache,
+  onExport,
+  onOpenBackup,
+  onRestoreBackup,
+}: Props) {
   const ai = settings.ai;
 
   return (
@@ -246,9 +255,14 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport,
                     : '每次启动会在这里留一份完整备份，书库被误删时可以整份取回。'}
                 </div>
               </div>
-              <button className="btn btn-sm" onClick={onOpenBackup}>
-                打开备份文件夹
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                <button className="btn btn-sm" onClick={onOpenBackup}>
+                  打开备份文件夹
+                </button>
+                <button className="btn btn-sm" onClick={onRestoreBackup}>
+                  用最近备份恢复
+                </button>
+              </div>
             </div>
             <div className="data-path">{info?.backupDir || '—'}</div>
 

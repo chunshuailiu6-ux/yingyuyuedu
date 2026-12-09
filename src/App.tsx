@@ -313,6 +313,22 @@ export default function App() {
     pushToast('翻译缓存已清空');
   }, [pushToast]);
 
+  const restoreFromBackup = useCallback(async () => {
+    const ok = window.confirm(
+      '用最近一份备份覆盖当前书架？\n\n覆盖前会把现在的数据另存一份（before-restore），所以这一步可以反悔。'
+    );
+    if (!ok) return;
+    const result = await api.restoreBackup();
+    if (!result.ok) {
+      pushToast(result.error || '恢复失败', 'error');
+      return;
+    }
+    await refreshArticles();
+    setView({ name: 'library' });
+    setCurrent(null);
+    pushToast(`已恢复 ${result.articles ?? 0} 篇文章（备份 ${result.snapshot}）`);
+  }, [pushToast, refreshArticles]);
+
   // ------------------------------------------------------------ import
   const handleImportFiles = useCallback(
     async (files: ImportedFile[]) => {
@@ -518,6 +534,7 @@ export default function App() {
               onClearCache={clearCache}
               onExport={exportFavorites}
               onOpenBackup={() => api.openBackup()}
+              onRestoreBackup={restoreFromBackup}
             />
           )}
 
