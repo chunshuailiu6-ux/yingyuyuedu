@@ -247,7 +247,7 @@ export function Reader({
   );
 
   const pumpTranslations = useCallback(function pump(): void {
-    while (translateRunning.current < 3 && translateQueue.current.length) {
+    while (translateRunning.current < 4 && translateQueue.current.length) {
       const text = translateQueue.current.shift() as string;
       translateRunning.current += 1;
       translateText(text)

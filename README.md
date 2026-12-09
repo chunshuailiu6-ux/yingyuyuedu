@@ -50,8 +50,8 @@ pnpm dev:electron   # 终端 2（Windows；其它平台用 MARGIN_DEV=1 electron
 
 ```bash
 pnpm run pack           # 免安装目录：release/win-unpacked/Margin.exe
-pnpm run dist           # NSIS 安装包：release/Margin Setup 1.2.0.exe
-pnpm run dist:portable  # 单文件免安装：release/Margin 1.2.0.exe
+pnpm run dist           # NSIS 安装包：release/Margin Setup 1.2.1.exe
+pnpm run dist:portable  # 单文件免安装：release/Margin 1.2.1.exe
 ```
 
 > `pnpm run pack` 生成的是可直接双击运行的免安装版本；`pnpm run dist` 会在打好图标与版本信息后生成安装包；`pnpm run dist:portable` 打包成一个约 74 MB 的自解压 exe，双击即用、不写注册表。
@@ -77,9 +77,12 @@ pnpm run dist:portable  # 单文件免安装：release/Margin 1.2.0.exe
 
 ## 翻译与 AI
 
-查词顺序：**有道词典**（音标、多词性释义、词形、双语例句）→ 短语优先用有道的短语释义 → 句子走 **Google 翻译 / MyMemory 并行竞速**，先到先得（Google 不可达时自动落到 MyMemory，不会卡住等待）。
+查词顺序：**有道词典**（音标、多词性释义、词形、双语例句）→ 短语优先用有道的短语释义 → 都失败时退到 **Bing 翻译**。
 
-- 需要联网才能查询新词；已查过的词会走本地缓存。
+句子（「一句一译」的译文行）顺序：**Bing 翻译**（免费、无需 Key、国内可直连）→ **Google 翻译 / MyMemory 并行竞速**，先到先得（Google 不可达时自动落到 MyMemory，不会卡住等待）。
+
+- 全部是免费渠道，不需要注册任何 API Key。Bing 与 MyMemory 都是公开接口，可能限流或改版，失败时界面会给出「重试」。
+- 需要联网才能查询新词与新句；已查过的词句会走本地缓存（`cache/translate.json`），断网也能看已译过的内容。
 - **AI 精解**是可选功能：在「设置 → AI 精解」填入任意 OpenAI 兼容接口（DeepSeek、Moonshot、OpenAI 等）的 Base URL、模型名与 API Key，即可让模型结合上下文讲词义与语感。Key 只保存在本机 `settings.json`。
 
 ## 技术栈
@@ -130,5 +133,5 @@ shots/           界面截图
 - 文本格式支持 txt / md / html / pdf；EPUB、DOCX 需要先转换。
 - **扫描版 PDF**（整页都是图片、没有文字层）无法提取文字，会提示先用 OCR 处理；PDF 只导入文字，插图、表格排版与原始分页不会保留。
 - 安装包未做代码签名，Windows SmartScreen 可能提示「未知发布者」。
-- 翻译依赖第三方公开接口，接口变动或网络受限时可能失败，界面会给出「重试」；Google 不可达时句子翻译由 MyMemory 兜底，偏直译，可配合 AI 精解理解语境。
-- 免费翻译接口有每日额度（MyMemory 按 IP 限额）。额度用尽后整篇逐句翻译会大面积失败，句子下面显示「没译出来 · 重试」，第二天恢复；PDF 自带的译文走本地，不受影响。
+- 翻译依赖第三方公开接口，接口变动或网络受限时可能失败，界面会给出「重试」；句子译文优先用 Bing（国内可直连），不可达时退回 Google / MyMemory，偏直译，可配合 AI 精解理解语境。
+- 免费接口都有额度或频控：MyMemory 按 IP 每天限额，Bing 会偶发限流（HTTP 429）。触发时部分句子会显示「没译出来 · 重试」，稍等或换网络即可；PDF 自带的译文走本地，不受影响。

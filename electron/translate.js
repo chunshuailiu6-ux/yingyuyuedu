@@ -278,6 +278,119 @@ async function myMemoryTranslate(text) {
   return out.join(' ');
 }
 
+// ---------------------------------------------------------------- Bing
+// The public Bing translator endpoint is free, needs no key and is reachable
+// from mainland China, where translate.googleapis.com is blocked and MyMemory
+// runs out of its daily quota quickly. One page load gives us the IG id plus a
+// short lived abuse-prevention token; no token means we simply ask for a new
+// page.
+const BING_HOSTS = ['cn.bing.com', 'www.bing.com'];
+const BING_TTL = 8 * 60 * 1000;
+let bingSession = null;
+let bingOpening = null;
+
+function resetBingSession() {
+  bingSession = null;
+  bingOpening = null;
+}
+
+async function getBingSession(host, force = false) {
+  if (!force && bingSession && bingSession.host === host && Date.now() - bingSession.at < BING_TTL) {
+    return bingSession;
+  }
+  if (bingOpening) return bingOpening;
+  bingOpening = openBingSession(host)
+    .then((session) => {
+      bingSession = session;
+      return session;
+    })
+    .finally(() => {
+      bingOpening = null;
+    });
+  return bingOpening;
+}
+
+async function openBingSession(host) {
+  const res = await fetch(`https://${host}/translator`, {
+    headers: {
+      'User-Agent': UA,
+      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+      Accept: 'text/html,application/xhtml+xml',
+    },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok && res.status >= 400) throw new Error(`HTTP ${res.status}`);
+  const html = await res.text();
+  const ig = /IG:"([^"]+)"/.exec(html)?.[1];
+  const helper = /params_AbusePreventionHelper\s*=\s*\[([^\]]+)\]/.exec(html)?.[1];
+  if (!ig || !helper) throw new Error('bing page changed');
+  const parts = helper.split(',').map((part) => part.trim().replace(/^"|"$/g, ''));
+  const iid = /data-iid="([^"]+)"/.exec(html)?.[1] || 'translator.5023';
+  const cookies = (res.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+  return { host, ig, iid, key: parts[0], token: parts[1], cookies, at: Date.now() };
+}
+
+async function bingTranslateOnce(text) {
+  let lastError = null;
+  for (const host of BING_HOSTS) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const session = await getBingSession(host, attempt > 0);
+        const body = new URLSearchParams({
+          fromLang: 'en',
+          to: 'zh-Hans',
+          text,
+          token: session.token,
+          key: session.key,
+        });
+        const res = await fetch(
+          `https://${host}/ttranslatev3?isVertical=1&IG=${encodeURIComponent(session.ig)}&IID=${encodeURIComponent(session.iid)}.1`,
+          {
+            method: 'POST',
+            headers: {
+              'User-Agent': UA,
+              'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+              'Content-Type': 'application/x-www-form-urlencoded',
+              Referer: `https://${host}/translator`,
+              Origin: `https://${host}`,
+              ...(session.cookies ? { Cookie: session.cookies } : {}),
+            },
+            body,
+            signal: AbortSignal.timeout(7000),
+          }
+        );
+        if (res.status === 429) {
+          lastError = new Error('HTTP 429');
+          await delay(900);
+          continue;
+        }
+        if (!res.ok) {
+          lastError = new Error(`HTTP ${res.status}`);
+          continue;
+        }
+        const raw = await res.text();
+        if (!raw) {
+          lastError = new Error('empty payload');
+          resetBingSession();
+          continue;
+        }
+        const data = JSON.parse(raw);
+        const value = data?.[0]?.translations?.[0]?.text;
+        if (!value) {
+          lastError = new Error('bad payload');
+          resetBingSession();
+          continue;
+        }
+        return stripTags(String(value)).trim();
+      } catch (err) {
+        lastError = err;
+        resetBingSession();
+      }
+    }
+  }
+  throw lastError || new Error('bing failed');
+}
+
 // ---------------------------------------------------------------- pipeline
 async function translate(text, { force = false } = {}) {
   const query = normalizeQuery(text);
@@ -322,6 +435,28 @@ async function translate(text, { force = false } = {}) {
       }
     } catch (err) {
       errors.push(`youdao: ${err.message}`);
+    }
+  }
+
+  // Bing first for sentences: free, no key, and it answers where Google is
+  // blocked and MyMemory has spent its daily quota.
+  if (!result && kind === 'sentence') {
+    try {
+      const bing = await bingTranslateOnce(query);
+      result = {
+        query,
+        kind,
+        translation: bing,
+        brief: bing,
+        entries: [],
+        phonetic: {},
+        forms: [],
+        examples: [],
+        provider: 'bing',
+        cached: false,
+      };
+    } catch (err) {
+      errors.push(`bing: ${err.message}`);
     }
   }
 
@@ -396,6 +531,27 @@ async function translate(text, { force = false } = {}) {
     }
 
     if (!result) result = await generic;
+  }
+
+  // Last resort for words and phrases when Youdao, Google and MyMemory all fail.
+  if (!result) {
+    try {
+      const bing = await bingTranslateOnce(query);
+      result = {
+        query,
+        kind,
+        translation: bing,
+        brief: bing,
+        entries: [],
+        phonetic: {},
+        forms: [],
+        examples: [],
+        provider: 'bing',
+        cached: false,
+      };
+    } catch (err) {
+      errors.push(`bing: ${err.message}`);
+    }
   }
 
   if (!result) {
