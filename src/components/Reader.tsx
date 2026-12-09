@@ -138,6 +138,114 @@ export function Reader({
     return total >= 400 && article.paragraphs.length >= 3;
   }, [wide, article.paragraphs]);
 
+  // In two column mode the article flows horizontally. Columns are laid out by
+  // the browser, so instead of scrolling (whose max offset never lines up with a
+  // column edge) the whole article is translated by an exact column stride.
+  // One “page” is a full screen of columns: nothing gets cut at either edge.
+  const articleElRef = useRef<HTMLElement | null>(null);
+  const articleIdRef = useRef(article.id);
+  useEffect(() => {
+    articleIdRef.current = article.id;
+  }, [article.id]);
+  const pagingRef = useRef({ stride: 0, perView: 2, columns: 1, pages: 1, maxShift: 0, ready: false });
+  const pageRef = useRef(0);
+  const [page, setPage] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [shift, setShift] = useState(0);
+
+  const applyPage = useCallback(
+    (index: number, options: { silent?: boolean } = {}) => {
+      const geo = pagingRef.current;
+      if (!geo.ready) return;
+      const next = Math.max(0, Math.min(geo.pages - 1, index));
+      const target = Math.min(next * geo.perView * geo.stride, geo.maxShift);
+      pageRef.current = next;
+      setPage(next);
+      setShift(target);
+      if (options.silent) return;
+      const value = geo.pages > 1 ? next / (geo.pages - 1) : 0;
+      setProgress(value);
+      const owner = article.id;
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => {
+        // 切走文章后定时器可能才到点，别把进度写到新文章上
+        if (articleIdRef.current === owner) onPatch({ progress: value });
+      }, 600);
+    },
+    [onPatch]
+  );
+
+  // Measure the column geometry: how many columns fit, how wide they really are
+  // (the browser stretches `column-width` to fill the line), and how many there
+  // are in total.
+  const measurePaging = useCallback(() => {
+    const el = scrollRef.current;
+    const art = articleElRef.current;
+    if (!el || !art) return;
+    const cs = getComputedStyle(art);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const wanted = parseFloat(cs.columnWidth) || 0;
+    const avail = Math.max(1, el.clientWidth - padL - padR);
+    const perView = Math.max(1, Math.floor((avail + gap) / (wanted + gap)) || 1);
+    const used = (avail - gap * (perView - 1)) / perView;
+    const stride = Math.max(1, used + gap);
+
+    // 每一栏的左边界都是相同的像素值，统计不同的左边界即可得到总栏数；
+    // 列间距是分数像素，步长必须用实测值，否则翻几页之后会差出一两个像素。
+    const raw: number[] = [];
+    const seen = new Set<number>();
+    art.querySelectorAll<HTMLElement>('.sent, .article-end').forEach((node) => {
+      const rect = node.getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
+      raw.push(rect.left);
+      seen.add(Math.round(rect.left));
+    });
+    const columns = Math.max(1, seen.size);
+    const measuredStride = columns > 1 ? (Math.max(...raw) - Math.min(...raw)) / (columns - 1) : 0;
+    const realStride = measuredStride > 1 ? measuredStride : stride;
+    const perViewByMeasure = Math.max(1, Math.round((avail + gap) / realStride) || 1);
+    const perViewFinal = Math.min(perView, perViewByMeasure);
+    const pages = Math.max(1, Math.ceil(columns / perViewFinal));
+    const maxShift = Math.max(0, (columns - perViewFinal) * realStride);
+    pagingRef.current = {
+      stride: realStride,
+      perView: perViewFinal,
+      columns,
+      pages,
+      maxShift,
+      ready: true,
+    };
+    setPages(pages);
+    applyPage(pageRef.current, { silent: true });
+    // 页数会因为字号、译文、窗口宽度变化，进度按当前页重新对齐（不落盘）
+    setProgress(pages > 1 ? Math.min(1, pageRef.current / (pages - 1)) : 0);
+    return pagingRef.current;
+  }, [applyPage]);
+
+  // Re-measure whenever the column layout can change.
+  useEffect(() => {
+    if (!paged) {
+      pagingRef.current = { ...pagingRef.current, ready: false };
+      pageRef.current = 0;
+      setShift(0);
+      setPage(0);
+      return;
+    }
+    const run = () => measurePaging();
+    const raf = requestAnimationFrame(() => requestAnimationFrame(run));
+    const timer = window.setTimeout(run, 300);
+    const observer = new ResizeObserver(run);
+    if (articleElRef.current) observer.observe(articleElRef.current);
+    if (scrollRef.current) observer.observe(scrollRef.current);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [paged, colWidth, article.id, settings.fontSize, settings.measure, settings.lineHeight, settings.bilingual, measurePaging]);
+
   // restore reading position
   const progressRef = useRef(article.progress || 0);
   useEffect(() => {
@@ -150,13 +258,16 @@ export function Reader({
     const target = Math.max(0, Math.min(1, progressRef.current || article.progress || 0));
     const apply = () => {
       if (paged) {
-        const max = el.scrollWidth - el.clientWidth;
-        el.scrollLeft = target * Math.max(0, max);
+        const geo = measurePaging();
+        const pages = geo ? geo.pages : 1;
+        const index = Math.round(target * Math.max(0, pages - 1));
+        applyPage(index, { silent: true });
+        setProgress(pages > 1 ? index / (pages - 1) : 0);
       } else {
         const max = el.scrollHeight - el.clientHeight;
         el.scrollTop = target * Math.max(0, max);
+        setProgress(target);
       }
-      setProgress(target);
     };
     const raf = requestAnimationFrame(() => requestAnimationFrame(apply));
     const timer = window.setTimeout(apply, 260);
@@ -173,12 +284,25 @@ export function Reader({
     const timer = window.setTimeout(() => {
       const el = bodyRef.current?.querySelector<HTMLElement>(`[data-hid="${focusHighlightId}"]`);
       if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (paged) {
+        // 两栏模式：算出高亮落在第几栏，翻到那一页
+        const art = articleElRef.current;
+        const geo = pagingRef.current;
+        if (art && geo.ready && geo.stride > 0) {
+          const base = art.getBoundingClientRect().left + shift;
+          const column = Math.max(0, Math.round((el.getBoundingClientRect().left - base) / geo.stride));
+          applyPage(Math.floor(column / geo.perView), { silent: true });
+          const value = geo.pages > 1 ? pageRef.current / (geo.pages - 1) : 0;
+          setProgress(value);
+        }
+      } else {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
       setPulse(focusHighlightId);
       window.setTimeout(() => setPulse(null), 1900);
     }, 420);
     return () => window.clearTimeout(timer);
-  }, [focusHighlightId, article.id]);
+  }, [focusHighlightId, article.id, paged, applyPage, shift]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -322,58 +446,94 @@ export function Reader({
     return () => observer.disconnect();
   }, [settings.bilingual, article.id, paged, pumpTranslations]);
 
-  // In two column mode the article flows horizontally, one screen per column:
-  // the wheel scrolls a column at a time and snaps to the column edge.
+  // Wheel / trackpad / keys turn one whole screen of columns. Because the page
+  // index is tracked separately from the animation there is no way for a turn to
+  // be swallowed mid-transition.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !paged) return;
-    const articleEl = el.querySelector<HTMLElement>('.article');
-    if (!articleEl) return;
     let acc = 0;
-    let lastTurn = 0;
+    let pending = 0;
+    let flushTimer = 0;
 
-    const pitch = () => {
-      const styles = getComputedStyle(articleEl);
-      const gap = parseFloat(styles.columnGap) || 0;
-      const padding = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
-      const wanted = parseFloat(styles.columnWidth) || 0;
-      const available = Math.max(0, el.clientWidth - padding);
-      // Chromium stretches columns to fill the line, so derive the used width
-      // from how many of the requested columns fit.
-      const count = Math.max(1, Math.floor((available + gap) / (wanted + gap)) || 1);
-      const used = (available - gap * (count - 1)) / count;
-      return Math.max(1, used + gap);
+    // 连滚时不丢输入：把攒下的格数合并成一次翻页，每 70ms 冲一次
+    const flush = () => {
+      flushTimer = 0;
+      const steps = pending;
+      pending = 0;
+      if (steps) applyPage(pageRef.current + steps);
+    };
+    const queue = (steps: number) => {
+      pending += steps;
+      if (!flushTimer) flushTimer = window.setTimeout(flush, 70);
     };
 
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey) return;
+      // 横向滚轮 / Shift+滚轮 也当成翻页
+      const raw = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (!raw) return;
       event.preventDefault();
-      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1;
+      const delta = raw * scale;
+      // 鼠标滚轮一格通常 100~120；触控板是连续小增量，需要多攒一点
+      if (Math.abs(delta) >= 40) {
+        acc = 0;
+        queue(Math.sign(delta));
+        return;
+      }
       acc += delta;
-      if (Math.abs(acc) < 40) return;
-      const now = Date.now();
-      if (now - lastTurn < 180) return;
-      lastTurn = now;
+      if (Math.abs(acc) < 120) return;
       const direction = Math.sign(acc);
       acc = 0;
-      const step = pitch();
-      const max = el.scrollWidth - el.clientWidth;
-      const current = Math.round(el.scrollLeft / step);
-      const target = Math.max(0, Math.min(max, (current + direction) * step));
-      el.scrollTo({ left: target, behavior: 'smooth' });
+      queue(direction);
+    };
+
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === 'PageDown' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        applyPage(pageRef.current + 1);
+      } else if (event.key === 'PageUp' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        applyPage(pageRef.current - 1);
+      } else if (event.key === ' ') {
+        event.preventDefault();
+        applyPage(pageRef.current + (event.shiftKey ? -1 : 1));
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        applyPage(0);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        applyPage(pagingRef.current.pages - 1);
+      }
     };
 
     el.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKey);
     return () => {
       el.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
+      window.clearTimeout(flushTimer);
     };
-  }, [paged]);
+  }, [paged, applyPage]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    const max = paged ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
-    const offset = paged ? el.scrollLeft : el.scrollTop;
+    if (paged) {
+      // 两栏模式靠 translate 翻页；万一还有残留滚动（比如选中后自动滚动），归零
+      if (el.scrollLeft !== 0) el.scrollLeft = 0;
+      commitNoteRef.current();
+      setToolbar(null);
+      setWordCard(null);
+      setHlPop(null);
+      return;
+    }
+    const max = el.scrollHeight - el.clientHeight;
+    const offset = el.scrollTop;
     const value = max > 0 ? Math.max(0, Math.min(1, offset / max)) : 0;
     setProgress(value);
     commitNoteRef.current();
@@ -381,7 +541,10 @@ export function Reader({
     setWordCard(null);
     setHlPop(null);
     window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => onPatch({ progress: value }), 600);
+    const owner = article.id;
+    saveTimer.current = window.setTimeout(() => {
+      if (articleIdRef.current === owner) onPatch({ progress: value });
+    }, 600);
   };
 
   const readSelection = useCallback((): { ranges: SelRange[]; text: string; anchor: Anchor } | null => {
@@ -660,6 +823,14 @@ export function Reader({
           <div className="reader-title">{article.title}</div>
           <div className="reader-sub">
             <span>{Math.round(progress * 100)}%</span>
+            {paged && pages > 1 ? (
+              <>
+                <span>·</span>
+                <span>
+                  第 {page + 1} / {pages} 页
+                </span>
+              </>
+            ) : null}
             <span>·</span>
             <span>{words} 词</span>
             <span>·</span>
@@ -709,12 +880,14 @@ export function Reader({
       >
         <article
           className="article"
+          ref={articleElRef}
           style={
             {
               '--reader-font': `${settings.fontSize}px`,
               '--reader-lh': String(settings.lineHeight),
               '--reader-measure': `${settings.measure}ch`,
               ...(paged && colWidth ? { columnWidth: `${colWidth}px` } : {}),
+              ...(paged ? { transform: `translate3d(${-shift}px, 0, 0)` } : {}),
             } as React.CSSProperties
           }
         >

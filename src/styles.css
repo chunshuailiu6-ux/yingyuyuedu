@@ -1172,12 +1172,13 @@ textarea {
   scroll-behavior: smooth;
 }
 
-/* Two column mode: the article flows into fixed-height columns and the pane
-   scrolls horizontally, one screen per column. */
+/* Two column mode: the article flows into fixed-height columns and the whole
+   article is translated one screen of columns at a time. Scrolling natively
+   would clamp at a max offset that never lands on a column edge, which cut the
+   content at both sides of the last page. */
 .reader-scroll.is-paged {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
+  overflow: hidden;
+  scrollbar-width: none;
   scroll-behavior: auto;
 }
 
@@ -1190,6 +1191,8 @@ textarea {
   column-gap: 76px;
   column-rule: 1px solid var(--line);
   column-fill: auto;
+  transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
 }
 
 .reader-scroll.is-paged .article-head,
