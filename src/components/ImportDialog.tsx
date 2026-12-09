@@ -93,7 +93,7 @@ export function ImportDialog({ open, initialTab = 'paste', onClose, onCreateText
               <div className="drop-hint">
                 直接<b>把文件拖进窗口</b>也可以导入。
                 <br />
-                支持 .txt、.md、.html，自动识别 UTF-8 / GBK 编码。
+                支持 .txt、.md、.html 与 .pdf（提取文字，扫描件不行），自动识别 UTF-8 / GBK 编码。
               </div>
               <button className="btn-primary" onClick={onPickFiles} style={{ alignSelf: 'flex-start' }}>
                 <IconFolder size={15} />

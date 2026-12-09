@@ -24,6 +24,7 @@ export interface Article {
   highlights: Highlight[];
   progress: number;
   wordCount: number;
+  pages?: number;
 }
 
 export interface ArticleMeta {
@@ -39,6 +40,7 @@ export interface ArticleMeta {
   highlightCount: number;
   noteCount: number;
   excerpt: string;
+  pages?: number;
 }
 
 export interface Favorite {
@@ -117,6 +119,10 @@ export interface ImportedFile {
   path: string;
   ext?: string;
   text?: string;
+  /** Filled in by the main process for PDFs, which cannot be read as text. */
+  paragraphs?: string[];
+  title?: string;
+  pages?: number;
   error?: string;
 }
 
@@ -125,7 +131,13 @@ export interface NativeApi {
   articles: {
     list(): Promise<ArticleMeta[]>;
     get(id: string): Promise<Article | null>;
-    create(payload: { title: string; text?: string; paragraphs?: string[]; source?: string }): Promise<Article>;
+    create(payload: {
+      title: string;
+      text?: string;
+      paragraphs?: string[];
+      source?: string;
+      pages?: number;
+    }): Promise<Article>;
     update(id: string, patch: Partial<Article>): Promise<Article | null>;
     remove(id: string): Promise<boolean>;
   };

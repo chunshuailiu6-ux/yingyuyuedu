@@ -113,6 +113,12 @@ export function Library({
                 <h2 className="card-title">{article.title}</h2>
                 <p className="card-excerpt">{article.excerpt}</p>
                 <div className="card-meta">
+                  {article.pages ? (
+                    <>
+                      <span>PDF · {article.pages} 页</span>
+                      <span className="dot" />
+                    </>
+                  ) : null}
                   <span>{article.wordCount} words</span>
                   <span className="dot" />
                   <span>{readingMinutes(article.wordCount)} min</span>

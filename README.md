@@ -10,7 +10,7 @@
 
 | 需求 | 实现 |
 | --- | --- |
-| 1. 导入文章 | 支持 `.txt` / `.md` / `.html`，可多选文件、拖拽进窗口、粘贴文本；自动识别 UTF-8 / GBK 编码，Markdown 与 HTML 会转成干净的段落 |
+| 1. 导入文章 | 支持 `.txt` / `.md` / `.html` / `.pdf`，可多选文件、拖拽进窗口、粘贴文本；自动识别 UTF-8 / GBK 编码，Markdown 与 HTML 会转成干净的段落；PDF 在主进程提取文字并重排段落（分栏识别、去页眉页脚、断词还原） |
 | 2. 高亮等基本操作 | 划选文字浮出工具条：四种颜色高亮、下划式荧光笔效果、复制、朗读、加笔记；点击已有高亮可换色、写批注、删除 |
 | 3. 单词短语即时翻译 | 双击单词弹出词卡；划选整句翻译；侧栏给出音标、词性、多条释义、词形变化、双语例句；可选 AI 精解（结合上下文讲解） |
 | 4. 收藏夹 | 单词 / 短语 / 句子都能收藏，附释义、音标、例句上下文与来源文章；支持搜索、筛选、排序，导出 CSV / Markdown |
@@ -23,6 +23,7 @@
 - **阅读体验**：字号 / 行距 / 栏宽即时调节，纸色与墨色主题，顶部阅读进度线，段落序号与首字下沉（drop cap）
 - **悬停取词**（可选）：鼠标停留 0.4 秒自动出释义，适合快速扫读
 - **本地优先**：文章、高亮、收藏、设置全部存在本机 JSON 文件里，不上传
+- **PDF 导入**：只取文字，按阅读顺序还原成段落；单栏 / 双栏自动判断，跳过页眉、页脚与页码，行尾断词会自动接回；扫描件（没有文字层）会提示先用 OCR 转换
 - **翻译缓存**：查过的词会缓存到本地，重复查词瞬间返回，断网也能看已查过的内容
 - **快捷键**：`Ctrl+O` 导入，`Esc` 关闭弹层
 
@@ -71,9 +72,11 @@ pnpm run dist       # NSIS 安装包：release/Margin Setup 1.0.0.exe
 
 ## 技术栈
 
-Electron 33 · React 18 · TypeScript · Vite 6 · 自建 CSS 设计系统（无 UI 框架）· 本地 JSON 存储
+Electron 33 · React 18 · TypeScript · Vite 6 · 自建 CSS 设计系统（无 UI 框架）· 本地 JSON 存储 · pdfjs-dist（PDF 文字层解析）
 
-翻译在主进程完成（无跨域限制），渲染进程通过 `contextBridge` 暴露的窄接口与主进程通信（`contextIsolation: true`、`nodeIntegration: false`）。
+翻译与 PDF 解析都在主进程完成（无跨域限制、可直接读磁盘），渲染进程通过 `contextBridge` 暴露的窄接口与主进程通信（`contextIsolation: true`、`nodeIntegration: false`）。
+
+PDF 处理流程：`getTextContent()` 取字形 → 按基线聚成行（同行但水平跳距过大视为另一栏）→ 检测双栏并逐栏读取 → 去掉重复页眉页脚与页码 → 依据行距、首行缩进、字号变化、句末标点重排段落 → 接回行尾断词。
 
 ## 界面
 
@@ -85,6 +88,10 @@ Electron 33 · React 18 · TypeScript · Vite 6 · 自建 CSS 设计系统（无
 | --- | --- |
 | ![词卡与侧栏](shots/06-inspector.png) | ![收藏夹](shots/12-favorites.png) |
 
+| PDF 导入后的阅读界面 | 书架上的 PDF 卡片 |
+| --- | --- |
+| ![PDF 阅读](shots/19-pdf-reader.png) | ![PDF 书架](shots/24-pdf-library-final.png) |
+
 夜间模式：
 
 ![夜间书架](shots/15-night-library.png)
@@ -92,17 +99,19 @@ Electron 33 · React 18 · TypeScript · Vite 6 · 自建 CSS 设计系统（无
 ## 目录
 
 ```
-electron/        主进程：窗口、存储、翻译、文件导入、导出
+electron/        主进程：窗口、存储、翻译、文件导入、导出、PDF 文字层解析
 src/             React 渲染进程
   components/    书架 / 阅读器 / 侧栏 / 收藏 / 笔记 / 设置 / 导入
   lib/           选择与高亮算法、文本解析、翻译客户端、朗读
   assets/fonts/  本地打包字体（Fraunces / Newsreader / IBM Plex）
-scripts/         字体下载、图标生成、端到端与视觉自检
+scripts/         字体下载、图标生成、测试 PDF 生成、端到端与视觉自检
+test-pdfs/       导入测试用的 PDF（单栏 / 双栏 / 扫描件 / Chromium 打印件）
 shots/           界面截图
 ```
 
 ## 已知限制
 
-- 只支持纯文本类格式（txt / md / html），暂不支持 PDF、EPUB、DOCX。
+- 文本格式支持 txt / md / html / pdf；EPUB、DOCX 需要先转换。
+- **扫描版 PDF**（整页都是图片、没有文字层）无法提取文字，会提示先用 OCR 处理；PDF 只导入文字，插图、表格排版与原始分页不会保留。
 - 安装包未做代码签名，Windows SmartScreen 可能提示「未知发布者」。
 - 翻译依赖第三方公开接口，接口变动或网络受限时可能失败，界面会给出「重试」；Google 不可达时句子翻译由 MyMemory 兜底，偏直译，可配合 AI 精解理解语境。

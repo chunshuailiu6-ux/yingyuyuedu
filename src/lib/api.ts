@@ -46,6 +46,7 @@ function createPreviewApi(): NativeApi {
     highlightCount: (a.highlights || []).length,
     noteCount: (a.highlights || []).filter((h: any) => h.note && h.note.trim()).length,
     excerpt: a.paragraphs[0] || '',
+    pages: a.pages || 0,
   });
 
   const api: NativeApi = {
@@ -62,6 +63,7 @@ function createPreviewApi(): NativeApi {
           id: uid(),
           title: payload.title || paragraphs[0]?.slice(0, 60) || '未命名文章',
           source: payload.source || '',
+          pages: payload.pages || 0,
           createdAt: now,
           updatedAt: now,
           lastOpenedAt: now,

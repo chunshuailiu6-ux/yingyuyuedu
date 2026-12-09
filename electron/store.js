@@ -69,6 +69,7 @@ function articleMeta(article) {
     updatedAt: article.updatedAt,
     lastOpenedAt: article.lastOpenedAt || 0,
     wordCount: article.wordCount || 0,
+    pages: article.pages || 0,
     paragraphCount: article.paragraphs ? article.paragraphs.length : 0,
     progress: article.progress || 0,
     highlightCount: article.highlights ? article.highlights.length : 0,
@@ -134,7 +135,7 @@ class Store {
     return articleMeta(article);
   }
 
-  createArticle({ title, text, paragraphs, source }) {
+  createArticle({ title, text, paragraphs, source, pages }) {
     const now = Date.now();
     const paras = Array.isArray(paragraphs) && paragraphs.length ? paragraphs : toParagraphs(text);
     const clean = paras.map((p) => String(p).trim()).filter(Boolean);
@@ -142,6 +143,7 @@ class Store {
       id: crypto.randomUUID(),
       title: (title || '').trim() || (clean[0] ? clean[0].split(/[.!?]/)[0].slice(0, 60) : '未命名文章'),
       source: source || '',
+      pages: Number(pages) > 0 ? Number(pages) : 0,
       createdAt: now,
       updatedAt: now,
       lastOpenedAt: now,
@@ -157,7 +159,7 @@ class Store {
   updateArticle(id, patch) {
     const article = this.getArticle(id);
     if (!article) return null;
-    const allowed = ['title', 'source', 'paragraphs', 'highlights', 'progress', 'lastOpenedAt'];
+    const allowed = ['title', 'source', 'paragraphs', 'highlights', 'progress', 'lastOpenedAt', 'pages'];
     for (const k of allowed) {
       if (patch && Object.prototype.hasOwnProperty.call(patch, k)) article[k] = patch[k];
     }

@@ -317,8 +317,9 @@ export default function App() {
     async (files: ImportedFile[]) => {
       let count = 0;
       let lastId = '';
+      let pdfPages = 0;
       for (const file of files) {
-        if (file.error || !file.text) {
+        if (file.error || (!file.text && !(file.paragraphs && file.paragraphs.length))) {
           pushToast(`${file.name}：${file.error || '读取失败'}`, 'error');
           continue;
         }
@@ -331,14 +332,16 @@ export default function App() {
           title,
           paragraphs,
           source: file.name,
+          pages: file.pages,
         });
+        if (file.pages) pdfPages = file.pages;
         count += 1;
         lastId = article.id;
       }
       await refreshArticles();
       if (count === 1 && lastId) {
         await openArticle(lastId);
-        pushToast('导入成功');
+        pushToast(pdfPages ? `已导入 PDF（${pdfPages} 页）` : '导入成功');
       } else if (count > 0) {
         pushToast(`已导入 ${count} 篇文章`);
       }
@@ -381,12 +384,23 @@ export default function App() {
         imported = await api.readDropped(paths);
       } else {
         imported = await Promise.all(
-          fileList.map(async (file) => ({
-            name: file.name,
-            path: '',
-            ext: (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase(),
-            text: await file.text(),
-          }))
+          fileList.map(async (file) => {
+            const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+            if (ext === '.pdf') {
+              return {
+                name: file.name,
+                path: '',
+                ext,
+                error: '无法读取这个 PDF，请改用「导入文章」选择文件',
+              };
+            }
+            return {
+              name: file.name,
+              path: '',
+              ext,
+              text: await file.text(),
+            };
+          })
         );
       }
       await handleImportFiles(imported);

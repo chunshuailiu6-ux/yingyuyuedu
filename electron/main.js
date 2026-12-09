@@ -5,6 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { Store, DEFAULT_SETTINGS } = require('./store');
 const translate = require('./translate');
+const { extractPdf } = require('./pdf-text');
 
 const isDev = process.env.MARGIN_DEV === '1';
 const DEV_URL = process.env.MARGIN_DEV_URL || 'http://localhost:5173';
@@ -29,6 +30,28 @@ function readTextFile(filePath) {
   const buf = fs.readFileSync(filePath);
   if (buf.length > 24 * 1024 * 1024) throw new Error('文件太大（上限 24MB）');
   return decodeBuffer(buf);
+}
+
+// PDFs cannot be decoded as text in the renderer, so the main process pulls
+// out paragraphs and hands them over already reflowed.
+async function readImport(filePath) {
+  const name = path.basename(filePath);
+  const ext = path.extname(filePath).toLowerCase();
+  const stat = fs.statSync(filePath);
+  if (stat.size > 200 * 1024 * 1024) throw new Error('文件太大（上限 200MB）');
+
+  if (ext === '.pdf') {
+    const parsed = await extractPdf(filePath, { fileName: name });
+    return {
+      name,
+      path: filePath,
+      ext,
+      paragraphs: parsed.paragraphs,
+      title: parsed.title,
+      pages: parsed.pages,
+    };
+  }
+  return { name, path: filePath, ext, text: readTextFile(filePath) };
 }
 
 function createWindow() {
@@ -141,41 +164,51 @@ function registerIpc() {
       title: '导入文章',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: '文章', extensions: ['txt', 'md', 'markdown', 'text', 'html', 'htm'] },
+        { name: '文章与 PDF', extensions: ['txt', 'md', 'markdown', 'text', 'html', 'htm', 'pdf'] },
+        { name: 'PDF', extensions: ['pdf'] },
+        { name: '纯文本', extensions: ['txt', 'md', 'markdown', 'text'] },
         { name: '所有文件', extensions: ['*'] },
       ],
     });
     if (res.canceled) return [];
     const out = [];
-    for (const file of res.filePaths) {
-      try {
-        out.push({
-          name: path.basename(file),
-          path: file,
-          ext: path.extname(file).toLowerCase(),
-          text: readTextFile(file),
-        });
-      } catch (err) {
-        out.push({ name: path.basename(file), path: file, error: err.message });
+    const parsingPdf = res.filePaths.some((file) => file.toLowerCase().endsWith('.pdf'));
+    // Extracting a 300 page PDF takes a while; the taskbar shows a progress
+    // bar so the wait is visible even though the dialog is already closed.
+    if (parsingPdf) win.setProgressBar(2);
+    try {
+      for (const file of res.filePaths) {
+        const name = path.basename(file);
+        try {
+          out.push(await readImport(file));
+        } catch (err) {
+          out.push({ name, path: file, error: err.message });
+        }
       }
+    } finally {
+      if (parsingPdf) win.setProgressBar(-1);
     }
     return out;
   });
 
-  ipcMain.handle('import:read', (_e, paths) => {
+  ipcMain.handle('import:read', async (_e, paths) => {
     const list = Array.isArray(paths) ? paths : [];
-    return list.map((file) => {
-      try {
-        return {
-          name: path.basename(file),
-          path: file,
-          ext: path.extname(file).toLowerCase(),
-          text: readTextFile(file),
-        };
-      } catch (err) {
-        return { name: path.basename(file), path: file, error: err.message };
+    const out = [];
+    const parsingPdf = list.some((file) => String(file).toLowerCase().endsWith('.pdf'));
+    if (parsingPdf) win.setProgressBar(2);
+    try {
+      for (const file of list) {
+        const name = path.basename(file);
+        try {
+          out.push(await readImport(file));
+        } catch (err) {
+          out.push({ name, path: file, error: err.message });
+        }
       }
-    });
+    } finally {
+      if (parsingPdf) win.setProgressBar(-1);
+    }
+    return out;
   });
 
   ipcMain.handle('favorites:export', async (_e, { format }) => {

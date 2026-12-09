@@ -64,7 +64,13 @@ export function titleFromFileName(name: string): string {
     .join(' ');
 }
 
-export function fileToParagraphs(file: { text?: string; ext?: string; name?: string }): {
+export function fileToParagraphs(file: {
+  text?: string;
+  ext?: string;
+  name?: string;
+  paragraphs?: string[];
+  title?: string;
+}): {
   title: string;
   paragraphs: string[];
 } {
@@ -72,6 +78,14 @@ export function fileToParagraphs(file: { text?: string; ext?: string; name?: str
   const raw = file.text || '';
   let text = raw;
   let title = titleFromFileName(file.name || '未命名文章');
+
+  // PDFs arrive already reflowed from the main process.
+  if (Array.isArray(file.paragraphs) && file.paragraphs.length) {
+    return {
+      title: (file.title || '').trim() || title,
+      paragraphs: file.paragraphs.map((p) => p.trim()).filter(Boolean),
+    };
+  }
 
   if (ext === '.html' || ext === '.htm') {
     const head = raw.match(/<title[^>]*>([^<]{2,140})<\/title>/i);

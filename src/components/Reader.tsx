@@ -390,6 +390,12 @@ export function Reader({
             <span>{words} 词</span>
             <span>·</span>
             <span>{minutes} 分钟</span>
+            {article.pages ? (
+              <>
+                <span>·</span>
+                <span>PDF {article.pages} 页</span>
+              </>
+            ) : null}
           </div>
         </div>
         <div className="reader-tools">

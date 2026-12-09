@@ -1,9 +1,14 @@
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
+import path from 'node:path';
 
 const OUT = 'shots';
 fs.mkdirSync(OUT, { recursive: true });
 delete process.env.ELECTRON_RUN_AS_NODE;
+
+// Start from a clean profile so the seeded sample article is the first card and
+// the run is repeatable.
+fs.rmSync(path.join(process.env.APPDATA || '', 'Margin'), { recursive: true, force: true });
 
 const logs = [];
 
