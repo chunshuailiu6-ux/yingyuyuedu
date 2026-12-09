@@ -15,6 +15,36 @@ const { pathToFileURL } = require('url');
 
 let pdfjsLib = null;
 
+/**
+ * Some CJK fonts map characters to the Kangxi Radicals / CJK Radicals blocks
+ * (e.g. ⼀ U+2F00 instead of 一 U+4E00). NFKC turns most of them into normal
+ * ideographs; the ones without a decomposition are covered by the table below.
+ */
+const RADICAL_FALLBACK = {
+  '⺁': '厂', '⺅': '亻', '⺉': '刂', '⺋': '㔾', '⺌': '小', '⺍': '小', '⺎': '兀', '⺏': '尢',
+  '⺐': '尢', '⺑': '尣', '⺒': '巳', '⺓': '幺', '⺔': '彑', '⺖': '忄', '⺗': '心', '⺘': '扌',
+  '⺙': '攵', '⺛': '旡', '⺜': '日', '⺝': '月', '⺞': '歺', '⺟': '母', '⺠': '民', '⺡': '氵',
+  '⺢': '氺', '⺣': '灬', '⺤': '爫', '⺥': '爫', '⺦': '丬', '⺧': '牛', '⺨': '犭', '⺩': '王',
+  '⺪': '疋', '⺫': '目', '⺬': '示', '⺭': '礻', '⺮': '竹', '⺯': '糸', '⺰': '纟', '⺱': '罒',
+  '⺲': '罒', '⺳': '网', '⺴': '网', '⺵': '网', '⺶': '羊', '⺷': '羊', '⺸': '羊', '⺹': '耂',
+  '⺺': '肀', '⺻': '聿', '⺼': '月', '⺽': '臼', '⺾': '艹', '⺿': '艹', '⻀': '艹', '⻁': '虎',
+  '⻂': '衤', '⻃': '覀', '⻄': '西', '⻅': '见', '⻆': '角', '⻇': '角', '⻈': '讠', '⻉': '贝',
+  '⻊': '足', '⻋': '车', '⻌': '辶', '⻍': '辶', '⻎': '辶', '⻏': '阝', '⻐': '钅', '⻑': '長',
+  '⻒': '镸', '⻓': '长', '⻔': '门', '⻕': '阝', '⻖': '阝', '⻗': '雨', '⻘': '青', '⻙': '韦',
+  '⻚': '页', '⻛': '风', '⻜': '飞', '⻝': '食', '⻞': '飠', '⻟': '食', '⻠': '马', '⻡': '马',
+  '⻢': '马', '⻣': '骨', '⻤': '鬼', '⻥': '鱼', '⻦': '鸟', '⻧': '卤', '⻨': '麦', '⻩': '黄',
+  '⻪': '黾', '⻫': '齐', '⻬': '齐', '⻭': '齿', '⻮': '歯', '⻯': '龙', '⻰': '龙', '⻱': '龟',
+  '⻲': '亀', '⻳': '龟',
+};
+
+function normalizeCjk(text) {
+  return text.replace(/[\u2e80-\u2eff\u2f00-\u2fdf]/g, (ch) => {
+    const normalized = ch.normalize('NFKC');
+    if (/[\u3400-\u9fff\uf900-\ufaff]/.test(normalized)) return normalized;
+    return RADICAL_FALLBACK[ch] || ch;
+  });
+}
+
 function getPdfjs() {
   if (pdfjsLib) return pdfjsLib;
   pdfjsLib = require('pdfjs-dist/legacy/build/pdf.js');
@@ -308,11 +338,13 @@ async function extractPdf(filePath, options = {}) {
   for (const paragraph of paragraphs) {
     // Drop hyphenation leftovers and stray single characters produced by
     // ligature splitting.
-    const text = paragraph
-      .replace(/\s+([,.;:!?])/g, '$1')
-      .replace(/-\s+([a-z])/g, '-$1')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
+    const text = normalizeCjk(
+      paragraph
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/-\s+([a-z])/g, '-$1')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    );
     if (text.length < 2) continue;
     if (cleaned.length && cleaned[cleaned.length - 1] === text) continue;
     cleaned.push(text);

@@ -57,6 +57,28 @@
   --shadow-hard: 8px 8px 0 rgba(0, 0, 0, 0.35);
 }
 
+[data-theme='plain'] {
+  --paper: #ffffff;
+  --paper-2: #ffffff;
+  --paper-3: #f5f5f5;
+  --paper-4: #ebebeb;
+  --ink: #111111;
+  --ink-2: #3b3b3b;
+  --ink-3: #767676;
+  --line: rgba(17, 17, 17, 0.09);
+  --line-2: rgba(17, 17, 17, 0.18);
+  --vermilion: #b3261e;
+  --vermilion-soft: rgba(179, 38, 30, 0.08);
+  --moss: #2f5d43;
+  --gold: #8a6a1f;
+  --shadow-soft: 0 18px 40px -30px rgba(0, 0, 0, 0.38);
+  --shadow-hard: 8px 8px 0 rgba(0, 0, 0, 0.04);
+}
+
+[data-theme='plain'] body::after {
+  display: none;
+}
+
 /* ============================================================ base */
 *,
 *::before,
@@ -1150,6 +1172,45 @@ textarea {
   scroll-behavior: smooth;
 }
 
+/* Two column mode: the article flows into fixed-height columns and the pane
+   scrolls horizontally, one screen per column. */
+.reader-scroll.is-paged {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scroll-behavior: auto;
+}
+
+.reader-scroll.is-paged .article {
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 44px 64px 40px;
+  column-width: var(--reader-measure);
+  column-gap: 76px;
+  column-rule: 1px solid var(--line);
+  column-fill: auto;
+}
+
+.reader-scroll.is-paged .article-head,
+.reader-scroll.is-paged .article-body,
+.reader-scroll.is-paged .article-end {
+  max-width: none;
+}
+
+.reader-scroll.is-paged .article-body {
+  margin: 0;
+}
+
+.reader-scroll.is-paged .sent {
+  break-after: avoid;
+  break-inside: auto;
+}
+
+.reader-scroll.is-paged .para {
+  break-inside: auto;
+}
+
 .article {
   max-width: calc(var(--reader-measure) + 160px);
   margin: 0 auto;
@@ -1231,16 +1292,21 @@ textarea {
 }
 
 .article-body p {
-  margin: 0 0 1.05em;
+  margin: 0;
   position: relative;
   overflow-wrap: break-word;
 }
 
-.article-body p::before {
+.article-body .para {
+  margin: 0 0 1.5em;
+  position: relative;
+}
+
+.article-body .para::before {
   content: attr(data-num);
   position: absolute;
   left: calc(-1 * min(64px, 4vw));
-  top: 0.62em;
+  top: 0.3em;
   width: 40px;
   text-align: right;
   font-family: var(--font-mono);
@@ -1253,19 +1319,59 @@ textarea {
   pointer-events: none;
 }
 
-.article-body p:hover::before {
+.article-body .para:hover::before {
   opacity: 0.75;
 }
 
-.article-body > p:first-child::first-letter {
-  font-family: var(--font-display);
-  font-size: 3.5em;
-  line-height: 0.82;
-  float: left;
-  margin: 0.06em 0.09em 0 0;
+.article-body .pair {
+  margin: 0 0 0.72em;
+  break-inside: avoid;
+}
+
+.article-body .pair:last-child {
+  margin-bottom: 0;
+}
+
+.article-body .sent {
+  margin: 0;
+}
+
+.article-body .sent-zh {
+  margin: 0.16em 0 0;
+  padding-left: 0.85em;
+  border-left: 2px solid var(--line);
+  font-family: var(--font-ui);
+  font-size: 0.68em;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+}
+
+.article-body .sent-zh.is-pending {
+  border-left-color: transparent;
+  min-height: 1.1em;
+}
+
+.article-body .sent-zh.is-pending::after {
+  content: '';
+  display: inline-block;
+  width: 14ch;
+  height: 0.7em;
+  border-bottom: 1px dashed var(--line-2);
+  opacity: 0.7;
+}
+
+.article-body .sent-zh.is-missing {
+  border-left-color: transparent;
+}
+
+.zh-retry {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  letter-spacing: 0.04em;
   color: var(--vermilion);
-  font-weight: 500;
-  font-variation-settings: 'opsz' 144;
+  border-bottom: 1px dashed currentColor;
+  padding: 0;
 }
 
 .article-body p:first-of-type {
@@ -2882,6 +2988,54 @@ kbd {
   width: 38px;
   text-align: right;
   flex: 0 0 38px;
+}
+
+.pref-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.pref-toggle i {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--paper-4);
+  border: 1px solid var(--line-2);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pref-toggle i::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.pref-toggle.is-on i {
+  background: var(--vermilion);
+  border-color: var(--vermilion);
+}
+
+.pref-toggle.is-on i::after {
+  transform: translateX(14px);
+  background: #fff;
+}
+
+.pref-toggle b {
+  width: auto;
+  flex: 0 0 auto;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--ink-2);
 }
 
 .prefs-foot {

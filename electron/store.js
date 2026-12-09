@@ -46,11 +46,12 @@ function countWords(paragraphs) {
 }
 
 const DEFAULT_SETTINGS = {
-  theme: 'paper',
+  theme: 'plain',
   fontSize: 19,
   lineHeight: 1.9,
   measure: 58,
   hoverLookup: false,
+  bilingual: true,
   ttsRate: 0.92,
   ai: {
     enabled: false,
@@ -96,11 +97,15 @@ class Store {
   // ---------- settings ----------
   getSettings() {
     const saved = readJson(this.settingsFile, {});
-    return {
+    const merged = {
       ...DEFAULT_SETTINGS,
       ...saved,
       ai: { ...DEFAULT_SETTINGS.ai, ...(saved.ai || {}) },
     };
+    // Settings written before 1.2 have no `bilingual` key; those readers were
+    // on the warm paper theme, which is no longer the default look.
+    if (saved && typeof saved === 'object' && !('bilingual' in saved)) merged.theme = 'plain';
+    return merged;
   }
 
   setSettings(patch) {
@@ -135,15 +140,17 @@ class Store {
     return articleMeta(article);
   }
 
-  createArticle({ title, text, paragraphs, source, pages }) {
+  createArticle({ title, text, paragraphs, source, pages, translations }) {
     const now = Date.now();
     const paras = Array.isArray(paragraphs) && paragraphs.length ? paragraphs : toParagraphs(text);
     const clean = paras.map((p) => String(p).trim()).filter(Boolean);
+    const zh = Array.isArray(translations) ? translations.slice(0, clean.length).map((t) => String(t || '').trim()) : [];
     const article = {
       id: crypto.randomUUID(),
       title: (title || '').trim() || (clean[0] ? clean[0].split(/[.!?]/)[0].slice(0, 60) : '未命名文章'),
       source: source || '',
       pages: Number(pages) > 0 ? Number(pages) : 0,
+      translations: zh.some(Boolean) ? zh : undefined,
       createdAt: now,
       updatedAt: now,
       lastOpenedAt: now,
@@ -159,7 +166,7 @@ class Store {
   updateArticle(id, patch) {
     const article = this.getArticle(id);
     if (!article) return null;
-    const allowed = ['title', 'source', 'paragraphs', 'highlights', 'progress', 'lastOpenedAt', 'pages'];
+    const allowed = ['title', 'source', 'paragraphs', 'highlights', 'progress', 'lastOpenedAt', 'pages', 'translations'];
     for (const k of allowed) {
       if (patch && Object.prototype.hasOwnProperty.call(patch, k)) article[k] = patch[k];
     }

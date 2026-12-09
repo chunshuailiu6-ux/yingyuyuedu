@@ -21,6 +21,8 @@ export interface Article {
   updatedAt: number;
   lastOpenedAt: number;
   paragraphs: string[];
+  /** Paragraph-aligned Chinese text that shipped with the document (bilingual PDFs). */
+  translations?: string[];
   highlights: Highlight[];
   progress: number;
   wordCount: number;
@@ -93,11 +95,12 @@ export interface AiNote {
 }
 
 export interface Settings {
-  theme: 'paper' | 'night';
+  theme: 'plain' | 'paper' | 'night';
   fontSize: number;
   lineHeight: number;
   measure: number;
   hoverLookup: boolean;
+  bilingual: boolean;
   ttsRate: number;
   ai: {
     enabled: boolean;
@@ -135,6 +138,7 @@ export interface NativeApi {
       title: string;
       text?: string;
       paragraphs?: string[];
+      translations?: string[];
       source?: string;
       pages?: number;
     }): Promise<Article>;

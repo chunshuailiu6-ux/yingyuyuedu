@@ -4,7 +4,7 @@ import path from 'node:path';
 delete process.env.ELECTRON_RUN_AS_NODE;
 
 const exe = path.resolve(process.env.MARGIN_EXE || 'release/win-unpacked/Margin.exe');
-const pdf = path.resolve('test-pdfs/print-article.pdf');
+const pdf = path.resolve(process.env.MARGIN_PDF || 'test-pdfs/bilingual.pdf');
 
 const app = await electron.launch({ executablePath: exe, args: [], timeout: 60000 });
 try {
@@ -21,15 +21,30 @@ try {
   await page.locator('.tab-row button:has-text("从文件导入")').click();
   await page.locator('.modal button:has-text("选择文件")').click();
 
-  await page.waitForSelector('.article-body > p', { timeout: 40000 });
-  await page.waitForTimeout(800);
+  await page.waitForSelector('.article-body .sent', { timeout: 40000 });
+  await page.waitForTimeout(1200);
   const state = await page.evaluate(() => ({
     title: document.querySelector('.reader-title')?.textContent || '',
     sub: document.querySelector('.reader-sub')?.textContent || '',
-    paragraphs: document.querySelectorAll('.article-body > p').length,
+    sentences: document.querySelectorAll('.sent').length,
+    translations: Array.from(document.querySelectorAll('.sent-zh')).filter((el) => el.textContent.trim())
+      .length,
     protocol: location.protocol,
+    theme: document.documentElement.dataset.theme,
   }));
-  console.log('packaged pdf import:', JSON.stringify(state));
+  console.log('packaged import:', JSON.stringify(state));
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1920, 1080));
+  await page.waitForTimeout(2000);
+  const wide = await page.evaluate(() => ({
+    paged: document.querySelector('.reader-scroll').classList.contains('is-paged'),
+    cols: (() => {
+      const xs = new Set();
+      document.querySelectorAll('.sent').forEach((s) => xs.add(Math.round(s.getBoundingClientRect().x)));
+      return xs.size;
+    })(),
+  }));
+  console.log('packaged wide:', JSON.stringify(wide));
 } finally {
   await app.close().catch(() => {});
 }

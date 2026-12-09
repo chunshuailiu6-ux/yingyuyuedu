@@ -13,6 +13,7 @@ import { api, isPreview } from './lib/api';
 import { DEFAULT_SETTINGS } from './lib/defaults';
 import { SAMPLE_TEXT, SAMPLE_TITLE } from './lib/sample';
 import { splitParagraphs, fileToParagraphs } from './lib/text';
+import { pairBilingual } from './lib/sentences';
 import { translateText, clearMemoryCache } from './lib/translateClient';
 import { TitleBar } from './components/TitleBar';
 import { Rail, type ViewName } from './components/Rail';
@@ -323,7 +324,7 @@ export default function App() {
           pushToast(`${file.name}：${file.error || '读取失败'}`, 'error');
           continue;
         }
-        const { title, paragraphs } = fileToParagraphs(file);
+        const { title, paragraphs, translations } = fileToParagraphs(file);
         if (!paragraphs.length) {
           pushToast(`${file.name}：没有找到文本内容`, 'error');
           continue;
@@ -331,6 +332,7 @@ export default function App() {
         const article = await api.articles.create({
           title,
           paragraphs,
+          translations,
           source: file.name,
           pages: file.pages,
         });
@@ -362,9 +364,11 @@ export default function App() {
         pushToast('正文是空的', 'error');
         return;
       }
+      const paired = pairBilingual(paragraphs);
       const article = await api.articles.create({
         title: title.trim() || paragraphs[0].split(/[.!?]/)[0].slice(0, 60),
-        paragraphs,
+        paragraphs: paired.paragraphs,
+        translations: paired.translations,
         source: '手动粘贴',
       });
       setImportOpen(false);

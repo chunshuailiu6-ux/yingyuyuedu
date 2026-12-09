@@ -62,7 +62,7 @@ function createWindow() {
     minHeight: 680,
     frame: false,
     show: false,
-    backgroundColor: '#F2EAD9',
+    backgroundColor: '#FFFFFF',
     title: 'Margin 页边',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {

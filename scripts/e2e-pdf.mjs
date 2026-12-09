@@ -55,11 +55,21 @@ async function importVia(app, page, filePath) {
 }
 
 async function readerState(page) {
-  return page.evaluate(() => ({
-    title: document.querySelector('.reader-title')?.textContent || '',
-    sub: document.querySelector('.reader-sub')?.textContent || '',
-    paragraphs: Array.from(document.querySelectorAll('.article-body > p')).map((p) => p.textContent.trim()),
-  }));
+  return page.evaluate(() => {
+    const map = new Map();
+    for (const el of document.querySelectorAll('.sent[data-pi]')) {
+      const pi = Number(el.dataset.pi);
+      map.set(pi, `${map.get(pi) || ''} ${el.textContent.trim()}`);
+    }
+    const paragraphs = [...map.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, text]) => text.trim());
+    return {
+      title: document.querySelector('.reader-title')?.textContent || '',
+      sub: document.querySelector('.reader-sub')?.textContent || '',
+      paragraphs,
+    };
+  });
 }
 
 const dataDir = path.join(process.env.APPDATA || '', 'Margin');
@@ -79,7 +89,7 @@ try {
 
   // 1. single column PDF
   await importVia(app, page, pdfs.single);
-  await page.waitForSelector('.article-body > p', { timeout: 20000 });
+  await page.waitForSelector('.article-body .sent', { timeout: 20000 });
   await page.waitForTimeout(900);
   let state = await readerState(page);
   console.log('single:', JSON.stringify({ title: state.title, sub: state.sub, paragraphs: state.paragraphs.length }));
@@ -97,7 +107,7 @@ try {
 
   // 2. two column PDF
   await importVia(app, page, pdfs.columns);
-  await page.waitForSelector('.article-body > p', { timeout: 20000 });
+  await page.waitForSelector('.article-body .sent', { timeout: 20000 });
   await page.waitForTimeout(800);
   state = await readerState(page);
   console.log('columns:', JSON.stringify({ title: state.title, paragraphs: state.paragraphs.length }));
@@ -116,7 +126,7 @@ try {
   // 4. persistence: reopen the first PDF article
   await page.waitForTimeout(900);
   await page.locator('.card').first().click();
-  await page.waitForSelector('.article-body > p', { timeout: 10000 });
+  await page.waitForSelector('.article-body .sent', { timeout: 10000 });
   state = await readerState(page);
   console.log('reopened:', JSON.stringify({ title: state.title, sub: state.sub }));
 
@@ -124,7 +134,7 @@ try {
   await back(page);
   await page.waitForTimeout(500);
   await importVia(app, page, pdfs.printed);
-  await page.waitForSelector('.article-body > p', { timeout: 20000 });
+  await page.waitForSelector('.article-body .sent', { timeout: 20000 });
   await page.waitForTimeout(900);
   state = await readerState(page);
   console.log('printed:', JSON.stringify({ title: state.title, sub: state.sub, paragraphs: state.paragraphs.length }));

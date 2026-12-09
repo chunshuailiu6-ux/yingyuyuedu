@@ -10,6 +10,7 @@ import type {
 import { buildSegments } from '../lib/highlight';
 import { offsetOfPoint, selectionToRanges, type SelRange } from '../lib/selection';
 import { readingMinutes, sentenceAround, wordAtOffset } from '../lib/text';
+import { splitSentences } from '../lib/sentences';
 import { translateText } from '../lib/translateClient';
 import { speak } from '../lib/speech';
 import { api } from '../lib/api';
@@ -88,6 +89,17 @@ export function Reader({
   const noteDraftRef = useRef('');
   const commitNoteRef = useRef<() => void>(() => undefined);
 
+  // Sentence-level translation: document-provided Chinese wins, everything
+  // else is filled in lazily as the reader scrolls.
+  const [zhMap, setZhMap] = useState<Record<string, string>>({});
+  const [failedZh, setFailedZh] = useState<string[]>([]);
+  const zhRef = useRef<Record<string, string>>({});
+  const failedRef = useRef<Set<string>>(new Set());
+  const retriedRef = useRef<Set<string>>(new Set());
+  const translateQueue = useRef<string[]>([]);
+  const translateRunning = useRef(0);
+  const [wide, setWide] = useState(false);
+
   const activeHl = hlPop ? article.highlights.find((h) => h.id === hlPop.id) || null : null;
 
   useEffect(() => {
@@ -96,14 +108,49 @@ export function Reader({
     noteDraftRef.current = value;
   }, [activeHl?.id]);
 
-  // restore reading position
+  // Two columns once the window can actually hold two readable columns.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const target = Math.max(0, Math.min(1, article.progress || 0));
+    const measure = () => {
+      const probe = document.createElement('span');
+      probe.style.cssText = `position:absolute;visibility:hidden;height:0;width:${settings.measure}ch;font-size:${settings.fontSize}px;font-family:var(--font-read);`;
+      el.appendChild(probe);
+      const column = probe.getBoundingClientRect().width;
+      probe.remove();
+      // two columns + gap + article padding
+      setWide(el.clientWidth >= column * 2 + 76 + 128);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [settings.measure, settings.fontSize]);
+
+  const paged = useMemo(() => {
+    if (!wide) return false;
+    const total = article.paragraphs.reduce((sum, p) => sum + p.length, 0);
+    return total >= 400 && article.paragraphs.length >= 3;
+  }, [wide, article.paragraphs]);
+
+  // restore reading position
+  const progressRef = useRef(article.progress || 0);
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const target = Math.max(0, Math.min(1, progressRef.current || article.progress || 0));
     const apply = () => {
-      const max = el.scrollHeight - el.clientHeight;
-      el.scrollTop = target * Math.max(0, max);
+      if (paged) {
+        const max = el.scrollWidth - el.clientWidth;
+        el.scrollLeft = target * Math.max(0, max);
+      } else {
+        const max = el.scrollHeight - el.clientHeight;
+        el.scrollTop = target * Math.max(0, max);
+      }
       setProgress(target);
     };
     const raf = requestAnimationFrame(() => requestAnimationFrame(apply));
@@ -113,7 +160,7 @@ export function Reader({
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [article.id]);
+  }, [article.id, paged]);
 
   // jump to a specific highlight
   useEffect(() => {
@@ -175,11 +222,154 @@ export function Reader({
     return map;
   }, [article.highlights]);
 
+  // ------------------------------------------------ bilingual layout
+  const sentencePairs = useMemo(
+    () =>
+      article.paragraphs.map((paragraph, pi) => {
+        const found = splitSentences(paragraph);
+        const sentences = found.length ? found : [{ start: 0, end: paragraph.length, text: paragraph }];
+        const zhRaw = (article.translations && article.translations[pi]) || '';
+        const zhSentences = zhRaw ? splitSentences(zhRaw).map((s) => s.text) : [];
+        return sentences.map((sentence, index) => {
+          let zh = zhSentences[index] || '';
+          if (index === sentences.length - 1 && zhSentences.length > sentences.length) {
+            zh = zhSentences.slice(sentences.length - 1).join(' ');
+          }
+          return { ...sentence, zh };
+        });
+      }),
+    [article.paragraphs, article.translations]
+  );
+
+  const pumpTranslations = useCallback(function pump(): void {
+    while (translateRunning.current < 3 && translateQueue.current.length) {
+      const text = translateQueue.current.shift() as string;
+      translateRunning.current += 1;
+      translateText(text)
+        .then((result) => {
+          const zh = (result.translation || '').trim();
+          if (!zh) throw new Error('empty');
+          zhRef.current = { ...zhRef.current, [text]: zh };
+          setZhMap(zhRef.current);
+        })
+        .catch(() => {
+          // One quiet retry: free endpoints hiccup, and a second attempt turns
+          // most transient failures into a translation.
+          if (!retriedRef.current.has(text)) {
+            retriedRef.current.add(text);
+            window.setTimeout(() => {
+              if (zhRef.current[text]) return;
+              if (!translateQueue.current.includes(text)) translateQueue.current.push(text);
+              pump();
+            }, 4000);
+            return;
+          }
+          failedRef.current.add(text);
+          setFailedZh(Array.from(failedRef.current));
+          if (failedRef.current.size === 3) {
+            toast('译文服务暂时不可用，句子下的「重试」可以再试一次', 'error');
+          }
+        })
+        .finally(() => {
+          translateRunning.current -= 1;
+          pump();
+        });
+    }
+  }, []);
+
+  const retryTranslation = (text: string) => {
+    failedRef.current.delete(text);
+    setFailedZh(Array.from(failedRef.current));
+    if (!translateQueue.current.includes(text)) translateQueue.current.push(text);
+    pumpTranslations();
+  };
+
+  useEffect(() => {
+    zhRef.current = {};
+    failedRef.current = new Set();
+    retriedRef.current = new Set();
+    translateQueue.current = [];
+    setZhMap({});
+    setFailedZh([]);
+  }, [article.id]);
+
+  useEffect(() => {
+    if (!settings.bilingual) return;
+    const root = scrollRef.current;
+    const body = bodyRef.current;
+    if (!root || !body) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let added = false;
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const text = (entry.target.textContent || '').trim();
+          if (!text || zhRef.current[text] || failedRef.current.has(text)) continue;
+          if (translateQueue.current.includes(text)) continue;
+          translateQueue.current.push(text);
+          added = true;
+        }
+        if (added) pumpTranslations();
+      },
+      { root, rootMargin: paged ? '200px 900px' : '600px 0px' }
+    );
+    body.querySelectorAll('p.sent').forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [settings.bilingual, article.id, paged, pumpTranslations]);
+
+  // In two column mode the article flows horizontally, one screen per column:
+  // the wheel scrolls a column at a time and snaps to the column edge.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !paged) return;
+    const articleEl = el.querySelector<HTMLElement>('.article');
+    if (!articleEl) return;
+    let acc = 0;
+    let lastTurn = 0;
+
+    const pitch = () => {
+      const styles = getComputedStyle(articleEl);
+      const gap = parseFloat(styles.columnGap) || 0;
+      const padding = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+      const wanted = parseFloat(styles.columnWidth) || 0;
+      const available = Math.max(0, el.clientWidth - padding);
+      // Chromium stretches columns to fill the line, so derive the used width
+      // from how many of the requested columns fit.
+      const count = Math.max(1, Math.floor((available + gap) / (wanted + gap)) || 1);
+      const used = (available - gap * (count - 1)) / count;
+      return Math.max(1, used + gap);
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      event.preventDefault();
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      acc += delta;
+      if (Math.abs(acc) < 40) return;
+      const now = Date.now();
+      if (now - lastTurn < 180) return;
+      lastTurn = now;
+      const direction = Math.sign(acc);
+      acc = 0;
+      const step = pitch();
+      const max = el.scrollWidth - el.clientWidth;
+      const current = Math.round(el.scrollLeft / step);
+      const target = Math.max(0, Math.min(max, (current + direction) * step));
+      el.scrollTo({ left: target, behavior: 'smooth' });
+    };
+
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+    };
+  }, [paged]);
+
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    const max = el.scrollHeight - el.clientHeight;
-    const value = max > 0 ? Math.max(0, Math.min(1, el.scrollTop / max)) : 0;
+    const max = paged ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+    const offset = paged ? el.scrollLeft : el.scrollTop;
+    const value = max > 0 ? Math.max(0, Math.min(1, offset / max)) : 0;
     setProgress(value);
     commitNoteRef.current();
     setToolbar(null);
@@ -255,8 +445,10 @@ export function Reader({
       const element = node.nodeType === 3 ? node.parentElement : (node as HTMLElement);
       const paragraph = element?.closest<HTMLElement>('p[data-pi]');
       if (!paragraph) return;
-      const text = paragraph.textContent || '';
-      const offset = offsetOfPoint(paragraph, node, caret.startOffset);
+      const pi = Number(paragraph.dataset.pi);
+      const text = article.paragraphs[pi] || paragraph.textContent || '';
+      const base = Number(paragraph.dataset.start || 0);
+      const offset = base + offsetOfPoint(paragraph, node, caret.startOffset);
       const found = wordAtOffset(text, offset);
       if (!found) return;
       if (wordCard && wordCard.term.toLowerCase() === found.word.toLowerCase()) return;
@@ -376,6 +568,83 @@ export function Reader({
   const words = article.wordCount || 0;
   const minutes = readingMinutes(words);
 
+  const renderParagraph = (pi: number) => {
+    const pairs = sentencePairs[pi] || [];
+    const marks = highlightsByParagraph.get(pi) || [];
+    return (
+      <div className="para" key={pi} data-num={String(pi + 1).padStart(2, '0')}>
+        {pairs.map((sentence, index) => {
+          const local: Highlight[] = marks
+            .filter((h) => h.end > sentence.start && h.start < sentence.end)
+            .map((h) => ({
+              ...h,
+              start: Math.max(0, h.start - sentence.start),
+              end: Math.min(sentence.end - sentence.start, h.end - sentence.start),
+              note: h.end <= sentence.end ? h.note : undefined,
+            }));
+          const segments = buildSegments(sentence.text, local);
+          const zh = sentence.zh || zhMap[sentence.text] || '';
+          const failed = !sentence.zh && !zh && failedZh.includes(sentence.text);
+          return (
+            <div className="pair" key={index}>
+              <p className="sent" data-pi={pi} data-start={sentence.start}>
+                {segments.map((segment, segIndex) => {
+                  if (!segment.hl) return <span key={segIndex}>{segment.text}</span>;
+                  const hl = segment.hl;
+                  return (
+                    <mark
+                      key={segIndex}
+                      data-hid={hl.id}
+                      className={[
+                        'hl',
+                        `hl-${hl.color}`,
+                        pulse === hl.id ? 'is-focus' : '',
+                        newIds.includes(hl.id) ? 'is-new' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                        setHlPop({ anchor: anchorFromRect(rect), id: hl.id });
+                        setToolbar(null);
+                        setWordCard(null);
+                      }}
+                    >
+                      {segment.text}
+                      {segment.isLastOfHl ? <span className="hl-note-dot" /> : null}
+                    </mark>
+                  );
+                })}
+              </p>
+              {settings.bilingual ? (
+                zh ? (
+                  <p className="sent-zh">{zh}</p>
+                ) : failed ? (
+                  <p className="sent-zh is-missing">
+                    <button className="zh-retry" onClick={() => retryTranslation(sentence.text)}>
+                      没译出来 · 重试
+                    </button>
+                  </p>
+                ) : (
+                  <p className="sent-zh is-pending" aria-hidden="true" />
+                )
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const bodyProps = {
+    ref: bodyRef,
+    onMouseUp: handleMouseUp,
+    onDoubleClick: handleDoubleClick,
+    onMouseMove: handleMouseMove,
+    onMouseLeave: () => window.clearTimeout(hoverTimer.current),
+  };
+
   return (
     <div className="reader">
       <div className="reader-top">
@@ -411,10 +680,10 @@ export function Reader({
           </button>
           <button
             className="icon-btn"
-            title={settings.theme === 'paper' ? '夜间模式' : '日间模式'}
-            onClick={() => onSettingsChange({ theme: settings.theme === 'paper' ? 'night' : 'paper' })}
+            title={settings.theme === 'night' ? '日间模式' : '夜间模式'}
+            onClick={() => onSettingsChange({ theme: settings.theme === 'night' ? 'plain' : 'night' })}
           >
-            {settings.theme === 'paper' ? <IconMoon size={16} /> : <IconSun size={17} />}
+            {settings.theme === 'night' ? <IconSun size={17} /> : <IconMoon size={16} />}
           </button>
           <div className="tool-divider" />
           <button
@@ -428,7 +697,11 @@ export function Reader({
         <div className="reader-progress" style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>
 
-      <div className="reader-scroll" ref={scrollRef} onScroll={handleScroll}>
+      <div
+        className={paged ? 'reader-scroll is-paged' : 'reader-scroll'}
+        ref={scrollRef}
+        onScroll={handleScroll}
+      >
         <article
           className="article"
           style={
@@ -463,52 +736,11 @@ export function Reader({
             </div>
           </header>
 
-          <div
-            className="article-body"
-            ref={bodyRef}
-            onMouseUp={handleMouseUp}
-            onDoubleClick={handleDoubleClick}
-            onMouseMove={handleMouseMove}
-            onMouseLeave={() => window.clearTimeout(hoverTimer.current)}
-          >
-            {article.paragraphs.map((paragraph, pi) => {
-              const segments = buildSegments(paragraph, highlightsByParagraph.get(pi) || []);
-              return (
-                <p key={pi} data-pi={pi} data-num={String(pi + 1).padStart(2, '0')}>
-                  {segments.map((segment, index) => {
-                    if (!segment.hl) return <span key={index}>{segment.text}</span>;
-                    const hl = segment.hl;
-                    return (
-                      <mark
-                        key={index}
-                        data-hid={hl.id}
-                        className={[
-                          'hl',
-                          `hl-${hl.color}`,
-                          pulse === hl.id ? 'is-focus' : '',
-                          newIds.includes(hl.id) ? 'is-new' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                          setHlPop({ anchor: anchorFromRect(rect), id: hl.id });
-                          setToolbar(null);
-                          setWordCard(null);
-                        }}
-                      >
-                        {segment.text}
-                        {segment.isLastOfHl ? <span className="hl-note-dot" /> : null}
-                      </mark>
-                    );
-                  })}
-                </p>
-              );
-            })}
-
-            <div className="article-end">End of text</div>
+          <div className="article-body" {...bodyProps}>
+            {article.paragraphs.map((_, pi) => renderParagraph(pi))}
           </div>
+
+          <div className="article-end">End of text</div>
         </article>
       </div>
 
@@ -631,8 +863,7 @@ export function Reader({
               onChange={(e) => onSettingsChange({ fontSize: Number(e.target.value) })}
             />
             <b>{settings.fontSize}</b>
-          </label>
-          <label className="pref-row">
+          </label>          <label className="pref-row">
             <span>行距</span>
             <input
               className="range"
@@ -658,6 +889,17 @@ export function Reader({
             />
             <b>{settings.measure}</b>
           </label>
+          <div className="pref-row">
+            <span>译文</span>
+            <button
+              className={`pref-toggle ${settings.bilingual ? 'is-on' : ''}`}
+              onClick={() => onSettingsChange({ bilingual: !settings.bilingual })}
+              title={settings.bilingual ? '隐藏中文译文' : '显示中文译文'}
+            >
+              <i />
+              <b>{settings.bilingual ? '一句一译' : '只看英文'}</b>
+            </button>
+          </div>
           <div className="prefs-foot">
             <button
               className="btn btn-sm"

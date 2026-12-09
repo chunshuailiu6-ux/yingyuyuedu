@@ -32,9 +32,15 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
             <div className="set-row">
               <div>
                 <div className="set-label">主题</div>
-                <div className="set-hint">纸色适合白天，墨色适合夜里。</div>
+                <div className="set-hint">白纸最干净，纸色偏暖，墨色适合夜里。</div>
               </div>
               <div className="segmented">
+                <button
+                  className={settings.theme === 'plain' ? 'is-active' : ''}
+                  onClick={() => onChange({ theme: 'plain' })}
+                >
+                  白纸
+                </button>
                 <button
                   className={settings.theme === 'paper' ? 'is-active' : ''}
                   onClick={() => onChange({ theme: 'paper' })}
@@ -46,6 +52,29 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
                   onClick={() => onChange({ theme: 'night' })}
                 >
                   墨色
+                </button>
+              </div>
+            </div>
+
+            <div className="set-row">
+              <div>
+                <div className="set-label">一句一译</div>
+                <div className="set-hint">
+                  每句英文下面跟一行中文。PDF 自带译文的直接复用，没带译文的按需翻译。
+                </div>
+              </div>
+              <div className="segmented">
+                <button
+                  className={settings.bilingual ? 'is-active' : ''}
+                  onClick={() => onChange({ bilingual: true })}
+                >
+                  显示
+                </button>
+                <button
+                  className={!settings.bilingual ? 'is-active' : ''}
+                  onClick={() => onChange({ bilingual: false })}
+                >
+                  只看英文
                 </button>
               </div>
             </div>

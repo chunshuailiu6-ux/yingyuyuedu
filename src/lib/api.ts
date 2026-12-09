@@ -64,6 +64,7 @@ function createPreviewApi(): NativeApi {
           title: payload.title || paragraphs[0]?.slice(0, 60) || '未命名文章',
           source: payload.source || '',
           pages: payload.pages || 0,
+          translations: payload.translations?.some(Boolean) ? payload.translations : undefined,
           createdAt: now,
           updatedAt: now,
           lastOpenedAt: now,

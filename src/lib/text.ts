@@ -3,6 +3,10 @@ export function normalizeText(input: string): string {
     .replace(/\r\n?/g, '\n')
     .replace(/\u00a0/g, ' ')
     .replace(/\t/g, '  ')
+    .replace(/[\u2e80-\u2eff\u2f00-\u2fdf]/g, (ch) => {
+      const normalized = ch.normalize('NFKC');
+      return /[\u3400-\u9fff\uf900-\ufaff]/.test(normalized) ? normalized : ch;
+    })
     .trim();
 }
 
@@ -64,6 +68,8 @@ export function titleFromFileName(name: string): string {
     .join(' ');
 }
 
+import { pairBilingual } from './sentences';
+
 export function fileToParagraphs(file: {
   text?: string;
   ext?: string;
@@ -73,6 +79,7 @@ export function fileToParagraphs(file: {
 }): {
   title: string;
   paragraphs: string[];
+  translations: string[];
 } {
   const ext = (file.ext || (file.name || '').match(/\.[^.]+$/)?.[0] || '').toLowerCase();
   const raw = file.text || '';
@@ -81,9 +88,11 @@ export function fileToParagraphs(file: {
 
   // PDFs arrive already reflowed from the main process.
   if (Array.isArray(file.paragraphs) && file.paragraphs.length) {
+    const paired = pairBilingual(file.paragraphs);
     return {
       title: (file.title || '').trim() || title,
-      paragraphs: file.paragraphs.map((p) => p.trim()).filter(Boolean),
+      paragraphs: paired.paragraphs,
+      translations: paired.translations,
     };
   }
 
@@ -118,7 +127,8 @@ export function fileToParagraphs(file: {
   if (paragraphs.length > 1 && paragraphs[0].replace(/\s+/g, ' ').trim() === title) {
     paragraphs.shift();
   }
-  return { title, paragraphs };
+  const paired = pairBilingual(paragraphs);
+  return { title, paragraphs: paired.paragraphs, translations: paired.translations };
 }
 
 export function readingMinutes(words: number): number {
