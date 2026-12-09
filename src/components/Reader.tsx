@@ -769,7 +769,7 @@ export function Reader({
           const failed = !sentence.zh && !zh && failedZh.includes(sentence.text);
           return (
             <div className="pair" key={index}>
-              <p className="sent" data-pi={pi} data-start={sentence.start}>
+              <p className="sent" lang="en" data-pi={pi} data-start={sentence.start}>
                 {segments.map((segment, segIndex) => {
                   if (!segment.hl) return <span key={segIndex}>{segment.text}</span>;
                   const hl = segment.hl;
@@ -1096,7 +1096,7 @@ export function Reader({
           <div className="prefs-foot">
             <button
               className="btn btn-sm"
-              onClick={() => onSettingsChange({ fontSize: 17, lineHeight: 1.68, measure: 52 })}
+              onClick={() => onSettingsChange({ fontSize: 17, lineHeight: 1.5, measure: 52 })}
             >
               恢复默认
             </button>

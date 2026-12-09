@@ -135,7 +135,7 @@ try {
   }
   await page.waitForSelector('.hl-pop .note-input', { timeout: 6000 });
   await page.locator('.hl-pop .note-input').fill('这里形容一种「能复原的韧性」，不是物理弹性。');
-  await page.locator('.article-title').click();
+  await page.locator('.reader-sub').click();
   await page.waitForTimeout(700);
   await shot(page, '07-note');
 

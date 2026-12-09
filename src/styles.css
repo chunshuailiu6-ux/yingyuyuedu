@@ -1186,12 +1186,17 @@ textarea {
   height: 100%;
   max-width: none;
   margin: 0;
-  padding: 16px 30px 16px;
+  padding: 14px 30px 14px;
   column-gap: 44px;
   column-rule: 1px solid var(--line);
   column-fill: auto;
   transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
   will-change: transform;
+}
+
+/* 翻页模式里标题栏已经写了标题，正文直接从第一句开始（同每日英语听力的整屏阅读） */
+.reader-scroll.is-paged .article-head {
+  display: none;
 }
 
 .reader-scroll.is-paged .article-head,
@@ -1287,7 +1292,10 @@ textarea {
   font-size: var(--reader-font);
   line-height: var(--reader-lh);
   color: var(--ink);
-  letter-spacing: 0.004em;
+  letter-spacing: 0.002em;
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
   font-variation-settings: 'opsz' 32;
   user-select: text;
   cursor: text;
@@ -1300,7 +1308,7 @@ textarea {
 }
 
 .article-body .para {
-  margin: 0 0 0.85em;
+  margin: 0 0 0.9em;
   position: relative;
 }
 
@@ -1326,7 +1334,7 @@ textarea {
 }
 
 .article-body .pair {
-  margin: 0 0 0.34em;
+  margin: 0 0 0.55em;
   break-inside: avoid;
 }
 
@@ -1339,14 +1347,14 @@ textarea {
 }
 
 .article-body .sent-zh {
-  margin: 0.1em 0 0;
-  padding-left: 0.62em;
-  border-left: 1.5px solid var(--line);
+  margin: 0.06em 0 0;
+  padding-left: 0;
+  border-left: 0;
   font-family: var(--font-ui);
-  font-size: 0.74em;
-  line-height: 1.55;
+  font-size: 0.86em;
+  line-height: 1.5;
   letter-spacing: 0.01em;
-  color: var(--ink-3);
+  color: color-mix(in srgb, var(--ink-3) 78%, var(--paper-2));
 }
 
 .article-body .sent-zh.is-pending {
