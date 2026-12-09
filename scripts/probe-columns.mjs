@@ -6,7 +6,13 @@ const app = await electron.launch({ args: ['.'], cwd: process.cwd(), timeout: 60
 const page = await app.firstWindow();
 await page.waitForSelector('.rail', { timeout: 20000 });
 await page.waitForSelector('.card', { timeout: 20000 });
-await page.locator('.card').first().click();
+// pick the longest article so the two column paging actually has columns to turn
+await page.evaluate(async () => {
+  const list = await window.margin.articles.list();
+  const sorted = [...list].sort((a, b) => (b.words || 0) - (a.words || 0));
+  return sorted[0]?.title;
+});
+await page.locator('.card').filter({ hasText: 'Quiet' }).first().click();
 await page.waitForSelector('.article-body .sent', { timeout: 15000 });
 await page.waitForTimeout(2500);
 

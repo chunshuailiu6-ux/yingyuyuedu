@@ -99,6 +99,7 @@ export function Reader({
   const translateQueue = useRef<string[]>([]);
   const translateRunning = useRef(0);
   const [wide, setWide] = useState(false);
+  const [colWidth, setColWidth] = useState(0);
 
   const activeHl = hlPop ? article.highlights.find((h) => h.id === hlPop.id) || null : null;
 
@@ -108,7 +109,8 @@ export function Reader({
     noteDraftRef.current = value;
   }, [activeHl?.id]);
 
-  // Two columns once the window can actually hold two readable columns.
+  // Two columns once the window can hold two readable columns. The column width
+  // is capped by the reading measure but shrinks so that exactly two columns fit.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -116,10 +118,13 @@ export function Reader({
       const probe = document.createElement('span');
       probe.style.cssText = `position:absolute;visibility:hidden;height:0;width:${settings.measure}ch;font-size:${settings.fontSize}px;font-family:var(--font-read);`;
       el.appendChild(probe);
-      const column = probe.getBoundingClientRect().width;
+      const wanted = probe.getBoundingClientRect().width;
       probe.remove();
-      // two columns + gap + article padding
-      setWide(el.clientWidth >= column * 2 + 76 + 128);
+      const width = el.clientWidth;
+      // padding 64 + 64, column gap 76
+      const fits = Math.floor((width - 128 - 76) / 2);
+      setWide(fits >= 470);
+      setColWidth(Math.round(Math.min(wanted, fits)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -709,6 +714,7 @@ export function Reader({
               '--reader-font': `${settings.fontSize}px`,
               '--reader-lh': String(settings.lineHeight),
               '--reader-measure': `${settings.measure}ch`,
+              ...(paged && colWidth ? { columnWidth: `${colWidth}px` } : {}),
             } as React.CSSProperties
           }
         >
