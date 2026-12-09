@@ -68,6 +68,16 @@ export default function App() {
   const [importTab, setImportTab] = useState<'paste' | 'file'>('paste');
   const [collapsed, setCollapsed] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [maximized, setMaximized] = useState(false);
+
+  // 最大化阅读时把左侧导航收起来，整屏都留给正文
+  useEffect(() => {
+    api.win
+      .isMaximized()
+      .then(setMaximized)
+      .catch(() => undefined);
+    return api.win.onMaximized(setMaximized);
+  }, []);
 
   const toastId = useRef(0);
   const dragDepth = useRef(0);
@@ -490,19 +500,21 @@ export default function App() {
         </div>
       )}
       <div className="shell">
-        <Rail
-          view={view.name}
-          articles={articles}
-          favorites={favorites}
-          collapsed={collapsed}
-          onToggleCollapsed={() => setCollapsed((v) => !v)}
-          onNavigate={(name) => {
-            if (name === 'reader') return;
-            setView({ name });
-          }}
-          onOpenArticle={(id) => openArticle(id)}
-          onImport={() => openImport('file')}
-        />
+        {!(isReader && maximized) && (
+          <Rail
+            view={view.name}
+            articles={articles}
+            favorites={favorites}
+            collapsed={collapsed}
+            onToggleCollapsed={() => setCollapsed((v) => !v)}
+            onNavigate={(name) => {
+              if (name === 'reader') return;
+              setView({ name });
+            }}
+            onOpenArticle={(id) => openArticle(id)}
+            onImport={() => openImport('file')}
+          />
+        )}
 
         <div className="stage">
           {view.name === 'library' && (

@@ -58,6 +58,7 @@ const stat = () =>
     const settings = await window.margin.settings.get();
     return {
       window: `${window.innerWidth}x${window.innerHeight}`,
+      rail: Boolean(document.querySelector('.rail')),
       columns: cs.columnCount,
       colWidth: stride ? Math.round(stride - parseFloat(cs.columnGap)) : null,
       fontSize: settings.fontSize,
@@ -82,6 +83,10 @@ await page.evaluate(async () => {
 });
 await open();
 console.log('字号 26:', JSON.stringify(await stat()));
+
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize());
+await page.waitForTimeout(1800);
+console.log('最大化阅读:', JSON.stringify(await stat()));
 
 // 翻页 + 不重复
 const first = [];
