@@ -1,0 +1,58 @@
+{
+  "name": "margin-reader",
+  "productName": "Margin",
+  "version": "1.0.0",
+  "description": "页边 Margin — 专注英文阅读的高亮、即时翻译与收藏工具",
+  "private": true,
+  "main": "electron/main.js",
+  "author": "Margin",
+  "scripts": {
+    "build": "vite build",
+    "start": "vite build && node scripts/launch.mjs",
+    "dev:vite": "vite",
+    "dev:electron": "node scripts/launch.mjs",
+    "pack": "vite build && electron-builder --dir",
+    "stamp": "node scripts/rcedit.mjs",
+    "dist": "pnpm run pack && pnpm run stamp && electron-builder --win nsis --prepackaged release/win-unpacked"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "playwright-core": "^1.49.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  },
+  "build": {
+    "appId": "com.margin.reader",
+    "productName": "Margin",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Margin 页边"
+    }
+  }
+}

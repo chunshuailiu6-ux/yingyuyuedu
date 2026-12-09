@@ -1,0 +1,159 @@
+export type HighlightColor = 'ochre' | 'sage' | 'sky' | 'rose';
+
+export type LookupKind = 'word' | 'phrase' | 'sentence';
+
+export interface Highlight {
+  id: string;
+  pi: number;
+  start: number;
+  end: number;
+  color: HighlightColor;
+  text: string;
+  note?: string;
+  createdAt: number;
+}
+
+export interface Article {
+  id: string;
+  title: string;
+  source: string;
+  createdAt: number;
+  updatedAt: number;
+  lastOpenedAt: number;
+  paragraphs: string[];
+  highlights: Highlight[];
+  progress: number;
+  wordCount: number;
+}
+
+export interface ArticleMeta {
+  id: string;
+  title: string;
+  source: string;
+  createdAt: number;
+  updatedAt: number;
+  lastOpenedAt: number;
+  wordCount: number;
+  paragraphCount: number;
+  progress: number;
+  highlightCount: number;
+  noteCount: number;
+  excerpt: string;
+}
+
+export interface Favorite {
+  id: string;
+  term: string;
+  kind: LookupKind;
+  translation: string;
+  phonetic: string;
+  context: string;
+  articleId: string;
+  articleTitle: string;
+  note: string;
+  createdAt: number;
+}
+
+export interface FavoriteDraft {
+  term: string;
+  kind: LookupKind;
+  translation?: string;
+  phonetic?: string;
+  context?: string;
+  articleId?: string;
+  articleTitle?: string;
+}
+
+export interface DefEntry {
+  pos: string;
+  defs: string[];
+}
+
+export interface TranslationResult {
+  query: string;
+  kind: LookupKind;
+  translation: string;
+  brief?: string;
+  entries: DefEntry[];
+  phonetic: { us?: string; uk?: string };
+  forms: { name: string; value: string }[];
+  examples: { en: string; zh: string }[];
+  provider: 'youdao' | 'google' | 'mymemory' | string;
+  cached?: boolean;
+  latency?: number;
+}
+
+export interface AiNote {
+  meaning: string;
+  nuance: string;
+  example: { en: string; zh: string };
+  model: string;
+}
+
+export interface Settings {
+  theme: 'paper' | 'night';
+  fontSize: number;
+  lineHeight: number;
+  measure: number;
+  hoverLookup: boolean;
+  ttsRate: number;
+  ai: {
+    enabled: boolean;
+    baseUrl: string;
+    model: string;
+    apiKey: string;
+  };
+}
+
+export interface AppInfo {
+  version: string;
+  dataDir: string;
+  platform: string;
+  isDev: boolean;
+}
+
+export interface ImportedFile {
+  name: string;
+  path: string;
+  ext?: string;
+  text?: string;
+  error?: string;
+}
+
+export interface NativeApi {
+  info(): Promise<AppInfo>;
+  articles: {
+    list(): Promise<ArticleMeta[]>;
+    get(id: string): Promise<Article | null>;
+    create(payload: { title: string; text?: string; paragraphs?: string[]; source?: string }): Promise<Article>;
+    update(id: string, patch: Partial<Article>): Promise<Article | null>;
+    remove(id: string): Promise<boolean>;
+  };
+  favorites: {
+    list(): Promise<Favorite[]>;
+    add(fav: FavoriteDraft): Promise<{ duplicate: boolean; favorite: Favorite; list: Favorite[] }>;
+    remove(id: string): Promise<Favorite[]>;
+    update(id: string, patch: Partial<Favorite>): Promise<Favorite[]>;
+    export(format: 'csv' | 'md'): Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
+  };
+  settings: {
+    get(): Promise<Settings>;
+    set(patch: Partial<Settings>): Promise<Settings>;
+  };
+  translate(payload: { text: string; force?: boolean }): Promise<{ ok: boolean; result?: TranslationResult; error?: string; detail?: string }>;
+  aiExplain(payload: { term: string; context?: string; translation?: string }): Promise<{ ok: boolean; result?: AiNote; error?: string }>;
+  clearCache(): Promise<boolean>;
+  importFiles(): Promise<ImportedFile[]>;
+  readDropped(paths: string[]): Promise<ImportedFile[]>;
+  pathForFile(file: File): string;
+  exportFavorites(format: 'csv' | 'md'): Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
+  copy(text: string): Promise<boolean>;
+  openExternal(url: string): Promise<boolean>;
+  win: {
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<boolean>;
+    close(): Promise<void>;
+    isMaximized(): Promise<boolean>;
+    onMaximized(cb: (value: boolean) => void): () => void;
+  };
+}
