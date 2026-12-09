@@ -21,7 +21,7 @@
 
 - **一句一译**：每句英文下面一行中文，中文用小一号灰字加一道细竖线，不会和英文挤在一起；PDF 里本来就有的译文直接复用，没有的按需逐句翻译
 - **全中文界面**：导航、按钮、统计、提示、词性（名词 / 动词 / 形容词）都是中文，不夹英文小标题
-- **两栏翻页**：窗口够宽时自动切成两栏（更宽时三栏），滚轮 / PageDown 一次翻一整屏，最后一页也完整显示、不会被切边；窗口变窄自动回到单栏
+- **两栏翻页**：窗口够宽时自动切成两栏（更宽时三栏），滚轮 / PageDown 一次翻一整屏，翻过去不会重复上一屏读过的栏，最后一屏只放剩下的栏，内容也不会被切边；窗口变窄自动回到单栏
 - **三种主题**：白纸（默认，纯白底黑字）、纸色、墨色
 - **四种高亮色**（赭黄 / 鼠尾草绿 / 天青 / 胭脂），新标记有「笔刷扫过」动画
 - **笔记**：高亮旁直接写批注，所有笔记在「笔记」页按文章归档，点击可跳回原文位置
@@ -54,8 +54,8 @@ pnpm dev:electron   # 终端 2（Windows；其它平台用 MARGIN_DEV=1 electron
 
 ```bash
 pnpm run pack           # 免安装目录：release/win-unpacked/Margin.exe
-pnpm run dist           # NSIS 安装包：release/Margin Setup 1.2.5.exe
-pnpm run dist:portable  # 单文件免安装：release/Margin 1.2.5.exe
+pnpm run dist           # NSIS 安装包：release/Margin Setup 1.2.6.exe
+pnpm run dist:portable  # 单文件免安装：release/Margin 1.2.6.exe
 ```
 
 > `pnpm run pack` 生成的是可直接双击运行的免安装版本；`pnpm run dist` 会在打好图标与版本信息后生成安装包；`pnpm run dist:portable` 打包成一个约 74 MB 的自解压 exe，双击即用、不写注册表。

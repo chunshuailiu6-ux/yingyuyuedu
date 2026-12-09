@@ -208,7 +208,9 @@ export function Reader({
     const perViewByMeasure = Math.max(1, Math.round((avail + gap) / realStride) || 1);
     const perViewFinal = Math.min(perView, perViewByMeasure);
     const pages = Math.max(1, Math.ceil(columns / perViewFinal));
-    const maxShift = Math.max(0, (columns - perViewFinal) * realStride);
+    // 每翻一屏都从新的一栏开始：宁可最后一屏只放剩下的两三栏，也不把上一屏
+    // 读过的栏再摆到左边重复一遍。
+    const maxShift = Math.max(0, (columns - 1) * realStride);
     pagingRef.current = {
       stride: realStride,
       perView: perViewFinal,
