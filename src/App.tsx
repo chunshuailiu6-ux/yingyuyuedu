@@ -113,11 +113,23 @@ export default function App() {
         setArticles(list);
         setFavorites(favs);
         setInfo(appInfo);
-        setSettings({
+        const merged: Settings = {
           ...DEFAULT_SETTINGS,
           ...(saved || {}),
           ai: { ...DEFAULT_SETTINGS.ai, ...((saved && saved.ai) || {}) },
-        });
+        };
+        // 1.2.7 起正文改成紧凑排版：老设置里的字号/行高/栏宽一次性迁移过来，
+        // 之后用户自己调过的值仍然生效。
+        if (!localStorage.getItem('margin:typography-compact')) {
+          merged.fontSize = DEFAULT_SETTINGS.fontSize;
+          merged.lineHeight = DEFAULT_SETTINGS.lineHeight;
+          merged.measure = DEFAULT_SETTINGS.measure;
+          localStorage.setItem('margin:typography-compact', '1');
+          void api.settings
+            .set({ fontSize: merged.fontSize, lineHeight: merged.lineHeight, measure: merged.measure })
+            .catch(() => undefined);
+        }
+        setSettings(merged);
 
         if (!list.length && !localStorage.getItem('margin:seeded')) {
           await api.articles.create({

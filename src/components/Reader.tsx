@@ -99,7 +99,7 @@ export function Reader({
   const translateQueue = useRef<string[]>([]);
   const translateRunning = useRef(0);
   const [wide, setWide] = useState(false);
-  const [colWidth, setColWidth] = useState(0);
+  const [cols, setCols] = useState(2);
 
   const activeHl = hlPop ? article.highlights.find((h) => h.id === hlPop.id) || null : null;
 
@@ -109,22 +109,28 @@ export function Reader({
     noteDraftRef.current = value;
   }, [activeHl?.id]);
 
-  // Two columns once the window can hold two readable columns. The column width
-  // is capped by the reading measure but shrinks so that exactly two columns fit.
+  // 一屏放几栏：按「栏宽」设置当作每栏的目标宽度，能放下几栏就用几栏（最多三栏），
+  // 所有栏再平分可用宽度，这样窗口越宽信息密度越高，而不是白白留边。
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const measure = () => {
+      const art = el.querySelector<HTMLElement>('.article');
+      const cs = art ? getComputedStyle(art) : null;
+      const padX = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 120;
+      const gap = cs ? parseFloat(cs.columnGap) || 44 : 44;
       const probe = document.createElement('span');
       probe.style.cssText = `position:absolute;visibility:hidden;height:0;width:${settings.measure}ch;font-size:${settings.fontSize}px;font-family:var(--font-read);`;
       el.appendChild(probe);
       const wanted = probe.getBoundingClientRect().width;
       probe.remove();
-      const width = el.clientWidth;
-      // padding 64 + 64, column gap 76
-      const fits = Math.floor((width - 128 - 76) / 2);
-      setWide(fits >= 470);
-      setColWidth(Math.round(Math.min(wanted, fits)));
+      const avail = Math.max(1, el.clientWidth - padX);
+      const fit = Math.floor((avail + gap) / (wanted + gap)) || 1;
+      // 最多四栏；再窄的栏（<400px）就不硬塞了，否则一行放不下几个词
+      const roomy = Math.max(1, Math.floor((avail + gap) / (400 + gap)));
+      const next = Math.max(1, Math.min(4, fit, roomy));
+      setWide(next >= 2);
+      setCols(next);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -188,7 +194,12 @@ export function Reader({
     const padR = parseFloat(cs.paddingRight) || 0;
     const wanted = parseFloat(cs.columnWidth) || 0;
     const avail = Math.max(1, el.clientWidth - padL - padR);
-    const perView = Math.max(1, Math.floor((avail + gap) / (wanted + gap)) || 1);
+    // 设了 column-count 之后，浏览器给的就是每屏固定几栏、各栏平分宽度
+    const declared = parseInt(cs.columnCount, 10);
+    const perView = Math.max(
+      1,
+      Math.min(4, Number.isFinite(declared) && declared > 0 ? declared : Math.floor((avail + gap) / (wanted + gap)) || 1)
+    );
     const used = (avail - gap * (perView - 1)) / perView;
     const stride = Math.max(1, used + gap);
 
@@ -246,7 +257,7 @@ export function Reader({
       window.clearTimeout(timer);
       observer.disconnect();
     };
-  }, [paged, colWidth, article.id, settings.fontSize, settings.measure, settings.lineHeight, settings.bilingual, measurePaging]);
+  }, [paged, cols, article.id, settings.fontSize, settings.measure, settings.lineHeight, settings.bilingual, measurePaging]);
 
   // restore reading position
   const progressRef = useRef(article.progress || 0);
@@ -888,7 +899,7 @@ export function Reader({
               '--reader-font': `${settings.fontSize}px`,
               '--reader-lh': String(settings.lineHeight),
               '--reader-measure': `${settings.measure}ch`,
-              ...(paged && colWidth ? { columnWidth: `${colWidth}px` } : {}),
+              ...(paged ? { columnCount: cols } : {}),
               ...(paged ? { transform: `translate3d(${-shift}px, 0, 0)` } : {}),
             } as React.CSSProperties
           }
@@ -1084,7 +1095,7 @@ export function Reader({
           <div className="prefs-foot">
             <button
               className="btn btn-sm"
-              onClick={() => onSettingsChange({ fontSize: 19, lineHeight: 1.9, measure: 64 })}
+              onClick={() => onSettingsChange({ fontSize: 17, lineHeight: 1.68, measure: 52 })}
             >
               恢复默认
             </button>

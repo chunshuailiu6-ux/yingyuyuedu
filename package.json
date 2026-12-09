@@ -1,7 +1,7 @@
 {
   "name": "margin-reader",
   "productName": "Margin",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "页边 Margin — 专注英文阅读的高亮、即时翻译与收藏工具",
   "private": true,
   "main": "electron/main.js",
