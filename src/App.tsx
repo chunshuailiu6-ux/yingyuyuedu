@@ -517,6 +517,7 @@ export default function App() {
               onChange={updateSettings}
               onClearCache={clearCache}
               onExport={exportFavorites}
+              onOpenBackup={() => api.openBackup()}
             />
           )}
 

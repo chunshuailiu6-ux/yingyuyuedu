@@ -1,16 +1,18 @@
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
+import { prepareProfile, profileArgs } from './profile.mjs';
 
 const OUT = 'shots';
 fs.mkdirSync(OUT, { recursive: true });
 delete process.env.ELECTRON_RUN_AS_NODE;
 
-const dataDir = path.join(process.env.APPDATA || '', 'Margin');
-fs.rmSync(dataDir, { recursive: true, force: true });
-console.log('data reset:', dataDir);
+// 独立 profile，绝不动真实数据
+const PROFILE = prepareProfile('bilingual');
 
-const app = await electron.launch({ args: ['.'], cwd: process.cwd(), timeout: 60000 });
+console.log('data reset:', PROFILE);
+
+const app = await electron.launch({ args: profileArgs(PROFILE), cwd: process.cwd(), timeout: 60000 });
 const page = await app.firstWindow();
 const logs = [];
 page.on('console', (msg) => {
@@ -59,8 +61,8 @@ await page.screenshot({ path: `${OUT}/27-bilingual-pdf.png`, timeout: 40000 });
 console.log('shot 27-bilingual-pdf');
 
 const articleFile = fs
-  .readdirSync(path.join(dataDir, 'data', 'articles'))
-  .map((f) => path.join(dataDir, 'data', 'articles', f))[0];
+  .readdirSync(path.join(PROFILE, 'data', 'articles'))
+  .map((f) => path.join(PROFILE, 'data', 'articles', f))[0];
 const stored = JSON.parse(fs.readFileSync(articleFile, 'utf8'));
 console.log('stored paragraphs:', stored.paragraphs.length, '| translations:', (stored.translations || []).length);
 console.log('stored first:', JSON.stringify(stored.paragraphs[0]?.slice(0, 60)));

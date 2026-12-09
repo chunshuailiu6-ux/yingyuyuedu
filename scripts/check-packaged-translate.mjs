@@ -1,10 +1,16 @@
-﻿import { _electron as electron } from 'playwright-core';
+import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
+import { prepareProfile } from './profile.mjs';
 
 delete process.env.ELECTRON_RUN_AS_NODE;
+const PROFILE = prepareProfile('packaged-translate');
 const exe = path.resolve(process.env.MARGIN_EXE || 'release/win-unpacked/Margin.exe');
-const app = await electron.launch({ executablePath: exe, args: [], timeout: 60000 });
+const app = await electron.launch({
+  executablePath: exe,
+  args: [`--user-data-dir=${PROFILE}`],
+  timeout: 60000,
+});
 try {
   const page = await app.firstWindow();
   await page.waitForSelector('.rail', { timeout: 30000 });

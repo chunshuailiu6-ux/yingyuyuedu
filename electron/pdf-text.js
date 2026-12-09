@@ -352,6 +352,24 @@ async function extractPdf(filePath, options = {}) {
 
   if (!cleaned.length) throw new Error('没能从这份 PDF 里还原出可读的段落');
 
+  // 期刊类 PDF 的页眉页脚会混进正文：「经济学人-科技 2026-09-21 4 分钟音频 原文」
+  // 「来源：每日英语听力 · 经济学人」。这些整段没有英文、形态又很固定，直接丢掉，
+  // 免得正文第一句变成一行中文刊头。
+  const isMetadata = (text) => {
+    if (/[A-Za-z]/.test(text)) return false;
+    return (
+      /分钟音频/.test(text) ||
+      /^来源[:：]/.test(text) ||
+      /^原文$/.test(text) ||
+      /^\d{4}[-/年]\d{1,2}([-/月]\d{1,2})?日?$/.test(text)
+    );
+  };
+  const body = cleaned.filter((text) => !isMetadata(text));
+  if (body.length >= 3) {
+    cleaned.length = 0;
+    cleaned.push(...body);
+  }
+
   const trimmedTitle = pickTitle(metaTitle, firstLine, fileName);
 
   // If the first paragraph is just the title repeated, drop it from the body.

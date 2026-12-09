@@ -1,8 +1,12 @@
 import { _electron as electron } from 'playwright-core';
 import path from 'node:path';
+import { prepareProfile, profileArgs } from './profile.mjs';
 
 delete process.env.ELECTRON_RUN_AS_NODE;
-const app = await electron.launch({ args: ['.'], cwd: process.cwd(), timeout: 60000 });
+
+// 独立 profile，绝不动真实数据
+const PROFILE = prepareProfile('probe-cols');
+const app = await electron.launch({ args: profileArgs(PROFILE), cwd: process.cwd(), timeout: 60000 });
 const page = await app.firstWindow();
 await page.waitForSelector('.rail', { timeout: 20000 });
 await page.waitForSelector('.card', { timeout: 20000 });

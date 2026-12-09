@@ -1,19 +1,22 @@
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
+import { prepareProfile, profileArgs } from './profile.mjs';
 
 const OUT = 'shots';
 fs.mkdirSync(OUT, { recursive: true });
 delete process.env.ELECTRON_RUN_AS_NODE;
 
+// 独立 profile，绝不动真实数据
+const PROFILE = prepareProfile('e2e');
+
 // Start from a clean profile so the seeded sample article is the first card and
 // the run is repeatable.
-fs.rmSync(path.join(process.env.APPDATA || '', 'Margin'), { recursive: true, force: true });
 
 const logs = [];
 
 async function launch() {
-  const app = await electron.launch({ args: ['.'], cwd: process.cwd(), timeout: 60000 });
+  const app = await electron.launch({ args: profileArgs(PROFILE), cwd: process.cwd(), timeout: 60000 });
   const page = await app.firstWindow();
   page.on('console', (msg) => {
     if (msg.type() === 'error' || msg.type() === 'warning') logs.push(`[${msg.type()}] ${msg.text()}`);

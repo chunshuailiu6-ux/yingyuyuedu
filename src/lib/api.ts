@@ -146,6 +146,8 @@ function createPreviewApi(): NativeApi {
     importFiles: async () => [],
     readDropped: async () => [],
     pathForFile: () => '',
+    openBackup: async () => '',
+    backupNow: async () => ({ dir: '', snapshots: 0, latest: '', created: null }),
     exportFavorites: async () => ({ ok: false, canceled: true }),
     copy: async (text) => {
       await navigator.clipboard?.writeText(text);

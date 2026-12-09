@@ -1,12 +1,14 @@
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
+import { prepareProfile, profileArgs } from './profile.mjs';
 
 delete process.env.ELECTRON_RUN_AS_NODE;
-const dataDir = path.join(process.env.APPDATA || '', 'Margin');
-fs.rmSync(dataDir, { recursive: true, force: true });
 
-const app = await electron.launch({ args: ['.'], cwd: process.cwd(), timeout: 60000 });
+// 独立 profile，绝不动真实数据
+const PROFILE = prepareProfile('audit');
+
+const app = await electron.launch({ args: profileArgs(PROFILE), cwd: process.cwd(), timeout: 60000 });
 const page = await app.firstWindow();
 await page.waitForSelector('.rail', { timeout: 20000 });
 await page.waitForTimeout(800);

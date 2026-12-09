@@ -7,9 +7,10 @@ interface Props {
   onChange: (patch: Partial<Settings>) => void;
   onClearCache: () => void;
   onExport: (format: 'csv' | 'md') => void;
+  onOpenBackup: () => void;
 }
 
-export function SettingsView({ settings, info, onChange, onClearCache, onExport }: Props) {
+export function SettingsView({ settings, info, onChange, onClearCache, onExport, onOpenBackup }: Props) {
   const ai = settings.ai;
 
   return (
@@ -235,6 +236,21 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
               </div>
             </div>
             <div className="data-path">{info?.dataDir || '—'}</div>
+
+            <div className="set-row" style={{ marginTop: 6 }}>
+              <div>
+                <div className="set-label">本机自动备份</div>
+                <div className="set-hint">
+                  {info?.backupCount
+                    ? `已经存了 ${info.backupCount} 份，最近一份：${info.backupLatest}`
+                    : '每次启动会在这里留一份完整备份，书库被误删时可以整份取回。'}
+                </div>
+              </div>
+              <button className="btn btn-sm" onClick={onOpenBackup}>
+                打开备份文件夹
+              </button>
+            </div>
+            <div className="data-path">{info?.backupDir || '—'}</div>
 
             <div className="set-row" style={{ marginTop: 6 }}>
               <div>

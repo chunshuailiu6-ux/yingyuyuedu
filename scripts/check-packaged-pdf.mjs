@@ -1,12 +1,20 @@
 import { _electron as electron } from 'playwright-core';
 import path from 'node:path';
+import { prepareProfile } from './profile.mjs';
 
 delete process.env.ELECTRON_RUN_AS_NODE;
+
+// 打包版检查也用独立 profile，别把测试文章写进真实书库
+const PROFILE = prepareProfile('packaged-pdf');
 
 const exe = path.resolve(process.env.MARGIN_EXE || 'release/win-unpacked/Margin.exe');
 const pdf = path.resolve(process.env.MARGIN_PDF || 'test-pdfs/bilingual.pdf');
 
-const app = await electron.launch({ executablePath: exe, args: [], timeout: 60000 });
+const app = await electron.launch({
+  executablePath: exe,
+  args: [`--user-data-dir=${PROFILE}`],
+  timeout: 60000,
+});
 try {
   const page = await app.firstWindow();
   await page.waitForSelector('.rail', { timeout: 30000 });

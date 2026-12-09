@@ -113,6 +113,10 @@ export interface Settings {
 export interface AppInfo {
   version: string;
   dataDir: string;
+  /** 自动备份落在隔壁目录，数据被误删时可以从这里取回。 */
+  backupDir?: string;
+  backupCount?: number;
+  backupLatest?: string;
   platform: string;
   isDev: boolean;
 }
@@ -162,6 +166,8 @@ export interface NativeApi {
   importFiles(): Promise<ImportedFile[]>;
   readDropped(paths: string[]): Promise<ImportedFile[]>;
   pathForFile(file: File): string;
+  openBackup(): Promise<string>;
+  backupNow(): Promise<{ dir: string; snapshots: number; latest: string; created: string | null }>;
   exportFavorites(format: 'csv' | 'md'): Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
   copy(text: string): Promise<boolean>;
   openExternal(url: string): Promise<boolean>;

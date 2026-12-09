@@ -6,12 +6,28 @@ const fs = require('node:fs');
 const { Store, DEFAULT_SETTINGS } = require('./store');
 const translate = require('./translate');
 const { extractPdf } = require('./pdf-text');
+const backup = require('./backup');
 
 const isDev = process.env.MARGIN_DEV === '1';
 const DEV_URL = process.env.MARGIN_DEV_URL || 'http://localhost:5173';
 
 let win = null;
 let store = null;
+let backupInfo = { dir: '', snapshots: 0, latest: '', latestMeta: null, created: null };
+
+/** 数据在 %APPDATA%\Margin\data，备份在隔壁的 %APPDATA%\Margin-backups。 */
+function backupRoot() {
+  return path.join(path.dirname(app.getPath('userData')), 'Margin-backups');
+}
+
+function runBackup() {
+  try {
+    backupInfo = backup.snapshot(path.join(app.getPath('userData'), 'data'), backupRoot());
+  } catch (err) {
+    backupInfo = { dir: backupRoot(), snapshots: 0, latest: '', latestMeta: null, created: null, error: err.message };
+  }
+  return backupInfo;
+}
 
 function decodeBuffer(buf) {
   const raw = buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf ? buf.subarray(3) : buf;
@@ -113,9 +129,21 @@ function registerIpc() {
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),
     dataDir: store.dataDir(),
+    backupDir: backupInfo.dir,
+    backupCount: backupInfo.snapshots,
+    backupLatest: backupInfo.latest,
     platform: process.platform,
     isDev,
   }));
+
+  ipcMain.handle('backup:open', () => {
+    const dir = backupInfo.dir || backupRoot();
+    fs.mkdirSync(dir, { recursive: true });
+    shell.openPath(dir);
+    return dir;
+  });
+
+  ipcMain.handle('backup:now', () => runBackup());
 
   ipcMain.handle('articles:list', () => store.listArticles());
   ipcMain.handle('articles:get', (_e, id) => store.getArticle(id));
@@ -293,6 +321,7 @@ if (!gotLock) {
     store = new Store(path.join(app.getPath('userData'), 'data'));
     store.setSettings({ ...DEFAULT_SETTINGS, ...store.getSettings() });
     translate.attachStore(store);
+    runBackup();
     Menu.setApplicationMenu(null);
     registerIpc();
     createWindow();
@@ -303,6 +332,7 @@ if (!gotLock) {
   });
 
   app.on('window-all-closed', () => {
+    runBackup();
     if (process.platform !== 'darwin') app.quit();
   });
 }
