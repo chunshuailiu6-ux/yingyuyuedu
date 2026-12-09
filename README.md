@@ -49,12 +49,21 @@ pnpm dev:electron   # 终端 2（Windows；其它平台用 MARGIN_DEV=1 electron
 ## 打包成 exe
 
 ```bash
-pnpm run pack       # 免安装目录：release/win-unpacked/Margin.exe
-pnpm run dist       # NSIS 安装包：release/Margin Setup 1.0.0.exe
+pnpm run pack           # 免安装目录：release/win-unpacked/Margin.exe
+pnpm run dist           # NSIS 安装包：release/Margin Setup 1.2.0.exe
+pnpm run dist:portable  # 单文件免安装：release/Margin 1.2.0.exe
 ```
 
-> `pnpm run pack` 生成的是可直接双击运行的免安装版本；`pnpm run dist` 会在打好图标与版本信息后生成安装包。
+> `pnpm run pack` 生成的是可直接双击运行的免安装版本；`pnpm run dist` 会在打好图标与版本信息后生成安装包；`pnpm run dist:portable` 打包成一个约 74 MB 的自解压 exe，双击即用、不写注册表。
 > 安装包未做代码签名，Windows SmartScreen 可能提示「未知发布者」，选择「仍要运行」即可。
+
+## 更新到新版本
+
+数据都在 `%APPDATA%\Margin`，与程序放在哪里无关，所以三种方式可以随便切换，收藏、高亮、阅读进度都不会丢：
+
+- **安装版**：直接双击新版安装包覆盖安装，不需要先卸载；程序文件被替换，桌面快捷方式继续有效。
+- **单文件免安装**：把新的 `Margin <版本>.exe` 替换掉旧文件（或改名成固定的 `Margin.exe` 让快捷方式一直指向它）。每次启动会先解压到临时目录，约多等两三秒。
+- **绿色目录版**：把 `release/win-unpacked` 整个文件夹放到固定位置（例如 `D:\Margin`），更新时用新的一份覆盖里面的文件。启动最快，但文件较多。
 
 ## 数据位置
 

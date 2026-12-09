@@ -13,7 +13,8 @@
     "dev:electron": "node scripts/launch.mjs",
     "pack": "vite build && electron-builder --dir",
     "stamp": "node scripts/rcedit.mjs",
-    "dist": "pnpm run pack && pnpm run stamp && electron-builder --win nsis --prepackaged release/win-unpacked"
+    "dist": "pnpm run pack && pnpm run stamp && electron-builder --win nsis --prepackaged release/win-unpacked",
+    "dist:portable": "electron-builder --win portable --prepackaged release/win-unpacked"
   },
   "dependencies": {
     "pdfjs-dist": "3.11.174",
