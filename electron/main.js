@@ -63,7 +63,7 @@ function createWindow() {
     frame: false,
     show: false,
     backgroundColor: '#FFFFFF',
-    title: 'Margin 页边',
+    title: '页边',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -217,7 +217,7 @@ function registerIpc() {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const res = await dialog.showSaveDialog(win, {
       title: '导出收藏夹',
-      defaultPath: path.join(app.getPath('documents'), `Margin-收藏-${stamp}.${fmt}`),
+      defaultPath: path.join(app.getPath('documents'), `页边-收藏-${stamp}.${fmt}`),
       filters: [
         fmt === 'csv' ? { name: 'CSV 表格', extensions: ['csv'] } : { name: 'Markdown', extensions: ['md'] },
       ],
@@ -241,7 +241,7 @@ function registerIpc() {
       ];
       body = '\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
     } else {
-      body = ['# Margin 收藏夹', '', `共 ${favorites.length} 条`, ''].join('\n');
+      body = ['# 页边 · 收藏夹', '', `共 ${favorites.length} 条`, ''].join('\n');
       for (const f of favorites) {
         body += `### ${f.term}${f.phonetic ? ` /${f.phonetic}/` : ''}\n\n`;
         body += `- 类型：${f.kind === 'word' ? '单词' : f.kind === 'phrase' ? '短语' : '句子'}\n`;

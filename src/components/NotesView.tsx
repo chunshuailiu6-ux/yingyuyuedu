@@ -50,20 +50,20 @@ export function NotesView({ articles, onOpen }: Props) {
       <div className="view-inner">
         <div className="page-head">
           <div>
-            <div className="kicker">Marginalia</div>
+            <div className="kicker">页边留下的痕迹</div>
             <h1>
-              笔记<em>marginalia</em>
+              笔记<em>页边</em>
             </h1>
             <p className="page-sub">所有文章里的高亮与批注，按文章归在一起。</p>
           </div>
           <div className="page-actions">
             <div className="stat">
               <span className="stat-num">{total}</span>
-              <span className="stat-label">Highlights</span>
+              <span className="stat-label">标记</span>
             </div>
             <div className="stat">
               <span className="stat-num">{notes}</span>
-              <span className="stat-label">Notes</span>
+              <span className="stat-label">批注</span>
             </div>
           </div>
         </div>

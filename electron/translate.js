@@ -70,6 +70,38 @@ function detectKind(text) {
   return 'sentence';
 }
 
+/** Dictionary word classes arrive as "n." / "vt." — the interface is Chinese. */
+const POS_LABELS = {
+  n: '名词',
+  v: '动词',
+  vt: '及物动词',
+  vi: '不及物动词',
+  adj: '形容词',
+  adv: '副词',
+  prep: '介词',
+  conj: '连词',
+  pron: '代词',
+  num: '数词',
+  art: '冠词',
+  int: '感叹词',
+  aux: '助动词',
+  modal: '情态动词',
+  abbr: '缩写',
+  pl: '复数',
+  pref: '前缀',
+  suf: '后缀',
+};
+
+function posLabel(pos) {
+  const raw = String(pos || '').trim();
+  if (!raw) return '';
+  const key = raw.replace(/[.。·【】\[\]()（）\s]/g, '').toLowerCase();
+  if (POS_LABELS[key]) return POS_LABELS[key];
+  // Unknown Latin abbreviations are hidden rather than shown in English;
+  // Chinese labels that a dictionary already provides are kept as they are.
+  return /^[a-z.]+$/i.test(raw) ? '' : raw;
+}
+
 function splitSenses(line) {
   return String(line)
     .split(/[；;]/)
@@ -84,7 +116,7 @@ function parseDefinitionLines(lines) {
     if (!line) continue;
     const m = line.match(/^((?:[a-z]+\.|【[^】]+】|［[^］]+］)\s*)/i);
     if (m) {
-      const pos = m[1].trim();
+      const pos = posLabel(m[1]);
       const body = line.slice(m[1].length).trim();
       const defs = splitSenses(body);
       if (defs.length) entries.push({ pos, defs });
@@ -195,7 +227,7 @@ async function googleTranslate(text, { withDict = false, timeout = GOOGLE_TIMEOU
   if (withDict && Array.isArray(data[1])) {
     for (const group of data[1]) {
       if (!Array.isArray(group)) continue;
-      const pos = typeof group[0] === 'string' ? group[0] : '';
+      const pos = typeof group[0] === 'string' ? posLabel(group[0]) : '';
       const defs = Array.isArray(group[1]) ? group[1].filter(Boolean) : [];
       if (defs.length) dictEntries.push({ pos, defs });
     }

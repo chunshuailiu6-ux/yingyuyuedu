@@ -44,11 +44,11 @@ const metaOf = (article: Article): ArticleMeta => ({
 });
 
 const TITLES: Record<ViewName, string> = {
-  library: 'LIBRARY · 书架',
-  favorites: 'SAVED · 收藏夹',
-  notes: 'NOTES · 笔记',
-  settings: 'SETTINGS · 设置',
-  reader: 'READING · 阅读',
+  library: '书架',
+  favorites: '收藏夹',
+  notes: '笔记',
+  settings: '设置',
+  reader: '阅读',
 };
 
 export default function App() {

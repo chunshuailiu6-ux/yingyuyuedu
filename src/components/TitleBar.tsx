@@ -18,7 +18,7 @@ export function TitleBar({ label }: Props) {
     <div className="titlebar" onDoubleClick={() => api.win.toggleMaximize()}>
       <div className="titlebar-label">
         <span className="titlebar-dot" />
-        <b>MARGIN</b>
+        <b>页边</b>
         <span>/</span>
         <span>{label}</span>
       </div>

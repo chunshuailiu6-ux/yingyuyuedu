@@ -43,6 +43,16 @@ interface Props {
 const kindLabel = (kind?: string) =>
   kind === 'word' ? '单词' : kind === 'phrase' ? '短语' : '句子';
 
+const PROVIDER_LABELS: Record<string, string> = {
+  youdao: '有道词典',
+  bing: '必应翻译',
+  google: '谷歌翻译',
+  mymemory: '记忆库',
+};
+
+const providerLabel = (provider?: string) =>
+  provider ? PROVIDER_LABELS[provider] || '在线词典' : '';
+
 export function Inspector({
   tab,
   onTab,
@@ -108,7 +118,7 @@ export function Inspector({
               className={`tab ${tab === key ? 'is-active' : ''}`}
               onClick={() => onTab(key)}
             >
-              {key === 'trans' ? 'translate' : key === 'favs' ? 'saved' : 'notes'}
+              {key === 'trans' ? '翻译' : key === 'favs' ? '收藏' : '笔记'}
             </button>
           ))}
         </div>
@@ -123,7 +133,7 @@ export function Inspector({
             {!lookup && (
               <div className="insp-empty">
                 <h3>选中，即译</h3>
-                <p>在正文里选中单词、短语或整句，这里会给出释义、音标、例句与 AI 精解。</p>
+                <p>在正文里选中单词、短语或整句，这里会给出释义、音标、例句与大模型讲解。</p>
                 <div className="insp-hints">
                   <div className="hint-row">
                     <kbd>双击</kbd> 单词，弹出即时释义
@@ -143,7 +153,7 @@ export function Inspector({
                 <div className="trans-head">
                   <div className="trans-kind">
                     <b>{kindLabel(result?.kind)}</b>
-                    <span>{result?.cached ? 'cached' : 'live'}</span>
+                    <span>{result?.cached ? '已缓存' : '实时'}</span>
                   </div>
                   <div className="trans-query">{lookup.query}</div>
                   {phonetic ? (
@@ -152,7 +162,7 @@ export function Inspector({
                       <button className="mini-btn" title="朗读" onClick={() => speak(lookup.query, settings.ttsRate)}>
                         <IconVolume size={14} />
                       </button>
-                      {result?.phonetic?.uk ? <span className="tag">UK</span> : null}
+                      {result?.phonetic?.uk ? <span className="tag">英式</span> : null}
                     </div>
                   ) : null}
                 </div>
@@ -230,7 +240,7 @@ export function Inspector({
                     )}
 
                     <div className="trans-section">
-                      <div className="section-label">AI 精解</div>
+                      <div className="section-label">大模型讲解</div>
                       {!ai && (
                         <div className="hint-row" style={{ marginBottom: 8 }}>
                           <IconSparkles size={13} />
@@ -271,13 +281,13 @@ export function Inspector({
                       {!ai && settings.ai.enabled && (
                         <button className="btn btn-sm" onClick={runAi}>
                           <IconSparkles size={13} />
-                          让 AI 讲解
+                          让大模型讲解
                         </button>
                       )}
                       {!ai && !settings.ai.enabled && (
                         <button className="btn btn-sm" onClick={onOpenSettings}>
                           <IconSparkles size={13} />
-                          启用 AI 精解
+                          启用大模型讲解
                         </button>
                       )}
                     </div>
@@ -300,11 +310,11 @@ export function Inspector({
                     </div>
 
                     <div className="meta-line">
-                      <span>{result.provider}</span>
+                      <span>{providerLabel(result.provider)}</span>
                       {typeof result.latency === 'number' ? (
                         <>
                           <span>·</span>
-                          <span>{result.latency}ms</span>
+                          <span>{result.latency} 毫秒</span>
                         </>
                       ) : null}
                       {result.cached ? (
@@ -330,7 +340,7 @@ export function Inspector({
             {favorites.length === 0 && (
               <div className="insp-empty">
                 <h3>还没有收藏</h3>
-                <p>选中词语或句子，点「藏」，就会收进这里。收藏夹里的内容也能导出成 CSV / Markdown。</p>
+                <p>选中词语或句子，点「藏」，就会收进这里。收藏夹里的内容也能导出成表格或清单。</p>
               </div>
             )}
             <div className="insp-list">

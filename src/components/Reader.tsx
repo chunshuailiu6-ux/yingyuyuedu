@@ -667,7 +667,7 @@ export function Reader({
             {article.pages ? (
               <>
                 <span>·</span>
-                <span>PDF {article.pages} 页</span>
+                <span>共 {article.pages} 页</span>
               </>
             ) : null}
           </div>
@@ -720,7 +720,7 @@ export function Reader({
         >
           <header className="article-head">
             <div className="article-kicker">
-              Reading <span>·</span> {article.highlights.length} 处标记
+              阅读 <span>·</span> {article.highlights.length} 处标记
             </div>
             <h1 className="article-title">{article.title}</h1>
             <div className="article-meta">
@@ -730,13 +730,13 @@ export function Reader({
                   <span className="dot" />
                 </>
               ) : null}
-              <span>{words} words</span>
+              <span>{words} 词</span>
               <span className="dot" />
-              <span>{minutes} min</span>
+              <span>{minutes} 分钟</span>
               {article.highlights.length ? (
                 <>
                   <span className="dot" />
-                  <span>{article.highlights.length} highlights</span>
+                  <span>{article.highlights.length} 处标记</span>
                 </>
               ) : null}
             </div>
@@ -746,7 +746,7 @@ export function Reader({
             {article.paragraphs.map((_, pi) => renderParagraph(pi))}
           </div>
 
-          <div className="article-end">End of text</div>
+          <div className="article-end">全文完</div>
         </article>
       </div>
 

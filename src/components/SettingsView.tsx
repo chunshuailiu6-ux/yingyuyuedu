@@ -17,11 +17,11 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
       <div className="view-inner">
         <div className="page-head">
           <div>
-            <div className="kicker">Preferences</div>
+            <div className="kicker">偏好设置</div>
             <h1>
-              设置<em>settings</em>
+              设置<em>偏好</em>
             </h1>
-            <p className="page-sub">阅读体验、取词方式、AI 与本地数据。</p>
+            <p className="page-sub">阅读体验、取词方式、大模型讲解与本地数据。</p>
           </div>
         </div>
 
@@ -60,7 +60,7 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
               <div>
                 <div className="set-label">一句一译</div>
                 <div className="set-hint">
-                  每句英文下面跟一行中文。PDF 自带译文的直接复用，没带译文的按需翻译。
+                  每句英文下面跟一行中文。文件自带译文的直接复用，没带的按需翻译。
                 </div>
               </div>
               <div className="segmented">
@@ -82,7 +82,7 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
             <div className="set-row">
               <div>
                 <div className="set-label">正文字号</div>
-                <div className="set-hint">也可以在阅读页右上角「Aa」里调。</div>
+                <div className="set-hint">也可以在阅读页右上角的排版面板里调。</div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <input
@@ -94,7 +94,7 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
                   value={settings.fontSize}
                   onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
                 />
-                <span className="value-badge">{settings.fontSize}px</span>
+                <span className="value-badge">{settings.fontSize} 像素</span>
               </div>
             </div>
 
@@ -126,7 +126,7 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
                   value={settings.measure}
                   onChange={(e) => onChange({ measure: Number(e.target.value) })}
                 />
-                <span className="value-badge">{settings.measure}ch</span>
+                <span className="value-badge">{settings.measure} 字符</span>
               </div>
             </div>
           </section>
@@ -179,18 +179,18 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
           </section>
 
           <section className="set-section wide">
-            <div className="set-title">AI 精解（可选）</div>
+            <div className="set-title">大模型讲解（可选）</div>
             <div className="set-row">
               <div>
                 <div className="set-label">启用大模型讲解</div>
                 <div className="set-hint">
-                  填入任意 OpenAI 兼容接口（DeepSeek、Moonshot、OpenAI…）的地址与 Key，AI 会结合上下文讲解词义与语感。Key 只保存在本机。
+                  填入任意兼容接口的地址、模型名与密钥（深度求索、月之暗面、通义千问等服务都可以），模型会结合上下文讲解词义与语感。密钥只保存在本机。
                 </div>
               </div>
               <button
                 className={`switch ${ai.enabled ? 'is-on' : ''}`}
                 onClick={() => onChange({ ai: { ...ai, enabled: !ai.enabled } })}
-                aria-label="启用 AI"
+                aria-label="启用大模型讲解"
               />
             </div>
 
@@ -199,28 +199,28 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
               <input
                 className="field"
                 value={ai.baseUrl}
-                placeholder="https://api.deepseek.com/v1"
+                placeholder="粘贴服务商提供的接口地址"
                 onChange={(e) => onChange({ ai: { ...ai, baseUrl: e.target.value } })}
               />
             </div>
 
             <div className="field-row">
-              <span className="field-label">模型</span>
+              <span className="field-label">模型名称</span>
               <input
                 className="field"
                 value={ai.model}
-                placeholder="deepseek-chat"
+                placeholder="填模型名称"
                 onChange={(e) => onChange({ ai: { ...ai, model: e.target.value } })}
               />
             </div>
 
             <div className="field-row">
-              <span className="field-label">API Key</span>
+              <span className="field-label">密钥</span>
               <input
                 className="field"
                 type="password"
                 value={ai.apiKey}
-                placeholder="sk-..."
+                placeholder="粘贴密钥"
                 onChange={(e) => onChange({ ai: { ...ai, apiKey: e.target.value } })}
               />
             </div>
@@ -231,7 +231,7 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
             <div className="set-row">
               <div>
                 <div className="set-label">本地存放位置</div>
-                <div className="set-hint">文章、收藏与翻译缓存都是本地 JSON 文件。</div>
+                <div className="set-hint">文章、收藏与翻译缓存都是本机上的数据文件。</div>
               </div>
             </div>
             <div className="data-path">{info?.dataDir || '—'}</div>
@@ -249,24 +249,24 @@ export function SettingsView({ settings, info, onChange, onClearCache, onExport 
             <div className="set-row">
               <div>
                 <div className="set-label">导出收藏夹</div>
-                <div className="set-hint">导出为 CSV 表格或 Markdown 清单。</div>
+                <div className="set-hint">导出成表格，或导出成纯文字清单。</div>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="btn btn-sm" onClick={() => onExport('csv')}>
-                  CSV
+                  表格
                 </button>
                 <button className="btn btn-sm" onClick={() => onExport('md')}>
-                  Markdown
+                  清单
                 </button>
               </div>
             </div>
 
             <div className="meta-line" style={{ marginTop: 8 }}>
-              <span>Margin {info?.version || ''}</span>
+              <span>页边 {info?.version || ''}</span>
               <span>·</span>
               <span>本地优先</span>
               <span>·</span>
-              <span>翻译：有道词典 / Google / MyMemory</span>
+              <span>翻译：有道词典 · 必应 · 谷歌 · 记忆库</span>
             </div>
           </section>
         </div>

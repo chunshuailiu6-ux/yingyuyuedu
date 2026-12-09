@@ -64,7 +64,7 @@ export function WordCard({
     <Popover anchor={anchor} className="wordcard">
       <div className="wc-top">
         <div className={`wc-term ${kind !== 'word' ? 'is-phrase' : ''}`}>{term}</div>
-        <span className="wc-kind">{kind === 'word' ? 'word' : kind === 'phrase' ? 'phrase' : 'sentence'}</span>
+        <span className="wc-kind">{kind === 'word' ? '单词' : kind === 'phrase' ? '短语' : '句子'}</span>
       </div>
 
       {phonetic ? (

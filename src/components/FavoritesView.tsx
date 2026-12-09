@@ -50,20 +50,20 @@ export function FavoritesView({ favorites, ttsRate, onOpenSource, onRemove, onEx
       <div className="view-inner">
         <div className="page-head">
           <div>
-            <div className="kicker">Saved words &amp; phrases</div>
+            <div className="kicker">收下来的词与句子</div>
             <h1>
-              收藏夹<em>vocabulary</em>
+              收藏夹<em>词语</em>
             </h1>
             <p className="page-sub">单词、短语、句子都在这里。可以随时回顾，也能导出成表格。</p>
           </div>
           <div className="page-actions">
             <button className="btn" onClick={() => onExport('csv')}>
               <IconDownload size={14} />
-              导出 CSV
+              导出表格
             </button>
             <button className="btn" onClick={() => onExport('md')}>
               <IconDownload size={14} />
-              导出 MD
+              导出清单
             </button>
           </div>
         </div>
@@ -98,10 +98,10 @@ export function FavoritesView({ favorites, ttsRate, onOpenSource, onRemove, onEx
           <span style={{ flex: 1 }} />
           <div className="chips">
             <button className={`chip ${sort === 'new' ? 'is-active' : ''}`} onClick={() => setSort('new')}>
-              最新
+              按时间
             </button>
             <button className={`chip ${sort === 'az' ? 'is-active' : ''}`} onClick={() => setSort('az')}>
-              A → Z
+              按字母
             </button>
           </div>
         </div>
@@ -124,7 +124,7 @@ export function FavoritesView({ favorites, ttsRate, onOpenSource, onRemove, onEx
                     {fav.term}
                     {fav.phonetic ? <span className="fav-row-phon">/{fav.phonetic}/</span> : null}
                     <span className="fav-row-kind">
-                      {fav.kind === 'word' ? 'word' : fav.kind === 'phrase' ? 'phrase' : 'sentence'}
+                      {fav.kind === 'word' ? '单词' : fav.kind === 'phrase' ? '短语' : '句子'}
                     </span>
                   </div>
                   {fav.note ? <div className="fav-ctx" style={{ fontStyle: 'normal' }}>{fav.note}</div> : null}

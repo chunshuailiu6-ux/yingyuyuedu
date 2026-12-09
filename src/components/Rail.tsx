@@ -34,13 +34,13 @@ export function Rail({
 
   return (
     <aside className={classNames('rail', collapsed && 'is-collapsed')}>
-      <button className="brand" onClick={() => onNavigate('library')} title="Margin 页边">
+      <button className="brand" onClick={() => onNavigate('library')} title="页边">
         <span className="brand-mark">
-          <span>M</span>
+          <span>页</span>
         </span>
         <span className="brand-text">
-          <span className="brand-en">Margin</span>
-          <span className="brand-cn">页边</span>
+          <span className="brand-en">页边</span>
+          <span className="brand-cn">英文阅读</span>
         </span>
       </button>
 
@@ -92,7 +92,7 @@ export function Rail({
           {!collapsed && <IconChevronRight size={13} />}
         </button>
         <div className="rail-mini">
-          <span>LOCAL · OFFLINE</span>
+          <span>本机 · 离线</span>
           <button className="rail-collapse" onClick={onToggleCollapsed} title={collapsed ? '展开' : '收起'}>
             <IconChevronRight size={13} style={{ transform: collapsed ? 'none' : 'rotate(180deg)' }} />
           </button>

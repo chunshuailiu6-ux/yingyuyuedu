@@ -81,7 +81,7 @@ export function ImportDialog({ open, initialTab = 'paste', onClose, onCreateText
                 />
               </div>
               <div className="meta-line" style={{ marginTop: 0 }}>
-                <span>{words} words</span>
+                <span>{words} 词</span>
                 <span>·</span>
                 <span>{text.split(/\n{2,}/).filter((p) => p.trim()).length} 段</span>
               </div>
@@ -93,7 +93,7 @@ export function ImportDialog({ open, initialTab = 'paste', onClose, onCreateText
               <div className="drop-hint">
                 直接<b>把文件拖进窗口</b>也可以导入。
                 <br />
-                支持 .txt、.md、.html 与 .pdf（提取文字，扫描件不行），自动识别 UTF-8 / GBK 编码。
+                支持纯文本、网页与 PDF 文档，自动识别编码；PDF 只取文字层，扫描件提不出字。
               </div>
               <button className="btn-primary" onClick={onPickFiles} style={{ alignSelf: 'flex-start' }}>
                 <IconFolder size={15} />

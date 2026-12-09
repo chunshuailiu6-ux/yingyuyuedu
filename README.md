@@ -1,6 +1,8 @@
-# Margin 页边
+# 页边 · 英文阅读器
 
 一个专注英文阅读的桌面应用（Windows / Electron）。导入文章、边读边高亮、选中即译、把值得留下的词句收进收藏夹。
+
+界面全中文——按钮、标签、提示、统计都是中文，只有正文、例句和音标保留英文原样。
 
 默认是白底黑字的单栏阅读：一句英文，下面跟一行中文译文；窗口拉宽后自动变成两栏，像翻杂志一样按栏翻页。
 
@@ -18,6 +20,7 @@
 ## 额外细节
 
 - **一句一译**：每句英文下面一行中文，中文用小一号灰字加一道细竖线，不会和英文挤在一起；PDF 里本来就有的译文直接复用，没有的按需逐句翻译
+- **全中文界面**：导航、按钮、统计、提示、词性（名词 / 动词 / 形容词）都是中文，不夹英文小标题
 - **两栏翻页**：窗口够宽时自动切成两栏，滚轮一次翻一栏，读完左栏接着读右栏；窗口变窄自动回到单栏
 - **三种主题**：白纸（默认，纯白底黑字）、纸色、墨色
 - **四种高亮色**（赭黄 / 鼠尾草绿 / 天青 / 胭脂），新标记有「笔刷扫过」动画
@@ -50,8 +53,8 @@ pnpm dev:electron   # 终端 2（Windows；其它平台用 MARGIN_DEV=1 electron
 
 ```bash
 pnpm run pack           # 免安装目录：release/win-unpacked/Margin.exe
-pnpm run dist           # NSIS 安装包：release/Margin Setup 1.2.1.exe
-pnpm run dist:portable  # 单文件免安装：release/Margin 1.2.1.exe
+pnpm run dist           # NSIS 安装包：release/Margin Setup 1.2.2.exe
+pnpm run dist:portable  # 单文件免安装：release/Margin 1.2.2.exe
 ```
 
 > `pnpm run pack` 生成的是可直接双击运行的免安装版本；`pnpm run dist` 会在打好图标与版本信息后生成安装包；`pnpm run dist:portable` 打包成一个约 74 MB 的自解压 exe，双击即用、不写注册表。

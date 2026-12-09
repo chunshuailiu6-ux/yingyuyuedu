@@ -32,9 +32,9 @@ export function Library({
       <div className="view-inner">
         <div className="page-head">
           <div>
-            <div className="kicker">Your reading room</div>
+            <div className="kicker">你的阅读室</div>
             <h1>
-              书架<em>library</em>
+              书架<em>藏书</em>
             </h1>
             <p className="page-sub">
               导入英文长文，边读边标记。选中的词句即时翻译，值得留下的收进收藏夹。
@@ -55,19 +55,19 @@ export function Library({
         <div className="lib-stats">
           <div className="stat">
             <span className="stat-num">{articles.length}</span>
-            <span className="stat-label">Articles</span>
+            <span className="stat-label">文章</span>
           </div>
           <div className="stat">
             <span className="stat-num">{totalWords.toLocaleString('en-US')}</span>
-            <span className="stat-label">Words</span>
+            <span className="stat-label">词数</span>
           </div>
           <div className="stat">
             <span className="stat-num">{totalHighlights}</span>
-            <span className="stat-label">Highlights</span>
+            <span className="stat-label">标记</span>
           </div>
           <div className="stat">
             <span className="stat-num">{favorites.length}</span>
-            <span className="stat-label">Saved</span>
+            <span className="stat-label">收藏</span>
           </div>
         </div>
 
@@ -76,7 +76,7 @@ export function Library({
             {articles.length === 0 && (
               <div className="empty">
                 <h3>书架是空的</h3>
-                <p>把一篇英文文章拖进窗口，或点击「导入文章」选择 txt / md / html 文件。</p>
+                <p>把一篇英文文章拖进窗口，或点击「导入文章」选择一个文件。</p>
                 <div className="empty-actions">
                   <button className="btn-primary" onClick={onImport}>
                     导入文章
@@ -97,7 +97,7 @@ export function Library({
               >
                 <div className="card-top">
                   <span className="card-index">
-                    No.{String(index + 1).padStart(2, '0')} · {formatDate(article.createdAt)}
+                    第 {String(index + 1).padStart(2, '0')} 篇 · {formatDate(article.createdAt)}
                   </span>
                   <button
                     className="card-del"
@@ -115,13 +115,13 @@ export function Library({
                 <div className="card-meta">
                   {article.pages ? (
                     <>
-                      <span>PDF · {article.pages} 页</span>
+                      <span>共 {article.pages} 页</span>
                       <span className="dot" />
                     </>
                   ) : null}
-                  <span>{article.wordCount} words</span>
+                  <span>{article.wordCount} 词</span>
                   <span className="dot" />
-                  <span>{readingMinutes(article.wordCount)} min</span>
+                  <span>{readingMinutes(article.wordCount)} 分钟</span>
                   {article.highlightCount > 0 && (
                     <>
                       <span className="dot" />
@@ -151,7 +151,7 @@ export function Library({
           <aside className="lib-aside">
             {latest && (
               <div className="aside-block">
-                <div className="aside-kicker">Pick up again</div>
+                <div className="aside-kicker">接着读</div>
                 <button className="aside-continue" onClick={() => onOpen(latest.id)}>
                   <span className="aside-continue-title">{latest.title}</span>
                   <span className="aside-progress">
@@ -160,14 +160,14 @@ export function Library({
                   <span className="aside-meta">
                     {latest.progress > 0.01
                       ? `已读 ${Math.round(latest.progress * 100)}% · 约 ${Math.max(1, readingMinutes(latest.wordCount - latest.wordCount * latest.progress))} 分钟`
-                      : `${latest.wordCount} words · 还没开始`}
+                      : `${latest.wordCount} 词 · 还没开始`}
                   </span>
                 </button>
               </div>
             )}
 
             <div className="aside-block">
-              <div className="aside-kicker">Marginalia</div>
+              <div className="aside-kicker">页边收藏</div>
               {favorites.length === 0 && (
                 <div className="aside-note">阅读时选中的词句，点「藏」就会收在这里。</div>
               )}
@@ -182,13 +182,13 @@ export function Library({
               ))}
               {favorites.length > 0 && (
                 <button className="aside-link" onClick={onOpenFavorites}>
-                  All {favorites.length} saved →
+                  全部 {favorites.length} 条收藏 →
                 </button>
               )}
             </div>
 
             <div className="aside-block">
-              <div className="aside-kicker">Margin tips</div>
+              <div className="aside-kicker">小提示</div>
               <div className="aside-note">
                 双击单词取词；划选句子后浮出工具条，四种颜色高亮，或写一句笔记。所有内容都留在本机。
               </div>
