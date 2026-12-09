@@ -84,4 +84,16 @@ await page.screenshot({ path: 'shots/54-compact-single.png', timeout: 30000 });
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1920, 1080));
 await page.waitForTimeout(1200);
 await page.screenshot({ path: 'shots/55-compact-3col.png', timeout: 30000 });
+
+// 放大字号之后是不是还保持两栏
+for (const size of [22, 26, 30]) {
+  await page.evaluate(async (px) => {
+    await window.margin.settings.set({ fontSize: px });
+  }, size);
+  await page.waitForTimeout(1200);
+  console.log(`字号 ${size}px:`, JSON.stringify(await density()));
+}
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1000, 800));
+await page.waitForTimeout(1200);
+console.log('1000x800（字号 30）:', JSON.stringify(await density()));
 await app.close();

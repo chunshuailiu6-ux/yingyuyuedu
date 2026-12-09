@@ -109,8 +109,8 @@ export function Reader({
     noteDraftRef.current = value;
   }, [activeHl?.id]);
 
-  // 一屏放几栏：按「栏宽」设置当作每栏的目标宽度，能放下几栏就用几栏（最多三栏），
-  // 所有栏再平分可用宽度，这样窗口越宽信息密度越高，而不是白白留边。
+  // 一屏最多两栏：窗口再宽也是两栏（每栏变宽），字号调大也仍然是两栏，只有
+  // 窗口窄到两栏都放不下（每栏不足 360px）时才回到单栏。
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -125,10 +125,11 @@ export function Reader({
       const wanted = probe.getBoundingClientRect().width;
       probe.remove();
       const avail = Math.max(1, el.clientWidth - padX);
-      const fit = Math.floor((avail + gap) / (wanted + gap)) || 1;
-      // 最多四栏；再窄的栏（<400px）就不硬塞了，否则一行放不下几个词
-      const roomy = Math.max(1, Math.floor((avail + gap) / (400 + gap)));
-      const next = Math.max(1, Math.min(4, fit, roomy));
+      const minCol = 360;
+      const target = Math.max(wanted, minCol);
+      let next = Math.max(1, Math.min(2, Math.ceil(avail / target)));
+      const colWidth = (avail - gap * (next - 1)) / next;
+      if (next === 2 && colWidth < minCol) next = 1;
       setWide(next >= 2);
       setCols(next);
     };
@@ -198,7 +199,7 @@ export function Reader({
     const declared = parseInt(cs.columnCount, 10);
     const perView = Math.max(
       1,
-      Math.min(4, Number.isFinite(declared) && declared > 0 ? declared : Math.floor((avail + gap) / (wanted + gap)) || 1)
+      Math.min(2, Number.isFinite(declared) && declared > 0 ? declared : Math.floor((avail + gap) / (wanted + gap)) || 1)
     );
     const used = (avail - gap * (perView - 1)) / perView;
     const stride = Math.max(1, used + gap);
