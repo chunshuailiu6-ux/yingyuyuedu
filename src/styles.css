@@ -1186,7 +1186,7 @@ textarea {
   height: 100%;
   max-width: none;
   margin: 0;
-  padding: 14px 30px 14px;
+  padding: 18px 80px 18px;
   column-gap: 44px;
   column-rule: 1px solid var(--line);
   column-fill: auto;

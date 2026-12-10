@@ -101,6 +101,12 @@ export function Reader({
   const [wide, setWide] = useState(false);
   const [cols, setCols] = useState(2);
 
+  const paged = useMemo(() => {
+    if (!wide) return false;
+    const total = article.paragraphs.reduce((sum, p) => sum + p.length, 0);
+    return total >= 400 && article.paragraphs.length >= 3;
+  }, [wide, article.paragraphs]);
+
   const activeHl = hlPop ? article.highlights.find((h) => h.id === hlPop.id) || null : null;
 
   useEffect(() => {
@@ -111,25 +117,25 @@ export function Reader({
 
   // 一屏最多两栏：窗口再宽也是两栏（每栏变宽），字号调大也仍然是两栏，只有
   // 窗口窄到两栏都放不下（每栏不足 360px）时才回到单栏。
+  // 用翻页模式的固定留白（左右各 80px）和栏间距（44px）来算，和 CSS 保持一致，
+  // 免得量到单栏模式的 padding 导致「两栏 / 单栏」来回抖。
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+    const PAD_X = 160;
+    const GAP = 44;
+    const MIN_COL = 360;
     const measure = () => {
-      const art = el.querySelector<HTMLElement>('.article');
-      const cs = art ? getComputedStyle(art) : null;
-      const padX = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 120;
-      const gap = cs ? parseFloat(cs.columnGap) || 44 : 44;
       const probe = document.createElement('span');
       probe.style.cssText = `position:absolute;visibility:hidden;height:0;width:${settings.measure}ch;font-size:${settings.fontSize}px;font-family:var(--font-read);`;
       el.appendChild(probe);
       const wanted = probe.getBoundingClientRect().width;
       probe.remove();
-      const avail = Math.max(1, el.clientWidth - padX);
-      const minCol = 360;
-      const target = Math.max(wanted, minCol);
+      const avail = Math.max(1, el.clientWidth - PAD_X);
+      const target = Math.max(wanted, MIN_COL);
       let next = Math.max(1, Math.min(2, Math.ceil(avail / target)));
-      const colWidth = (avail - gap * (next - 1)) / next;
-      if (next === 2 && colWidth < minCol) next = 1;
+      const colWidth = (avail - GAP * (next - 1)) / next;
+      if (next === 2 && colWidth < MIN_COL) next = 1;
       setWide(next >= 2);
       setCols(next);
     };
@@ -138,12 +144,6 @@ export function Reader({
     observer.observe(el);
     return () => observer.disconnect();
   }, [settings.measure, settings.fontSize]);
-
-  const paged = useMemo(() => {
-    if (!wide) return false;
-    const total = article.paragraphs.reduce((sum, p) => sum + p.length, 0);
-    return total >= 400 && article.paragraphs.length >= 3;
-  }, [wide, article.paragraphs]);
 
   // In two column mode the article flows horizontally. Columns are laid out by
   // the browser, so instead of scrolling (whose max offset never lines up with a
