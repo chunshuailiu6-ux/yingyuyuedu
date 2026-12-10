@@ -2575,6 +2575,15 @@ kbd {
   padding: 5px 9px;
 }
 
+.pref-hint {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  line-height: 1.5;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+}
+
 .segmented button:hover {
   background: var(--paper-3);
 }

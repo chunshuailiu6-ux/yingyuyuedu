@@ -120,7 +120,7 @@ export function SettingsView({
                   className="range"
                   type="range"
                   min={15}
-                  max={27}
+                  max={32}
                   step={1}
                   value={settings.fontSize}
                   onChange={(e) => onChange({ fontSize: Number(e.target.value) })}

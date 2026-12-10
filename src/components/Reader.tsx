@@ -110,6 +110,56 @@ export function Reader({
 
   const activeHl = hlPop ? article.highlights.find((h) => h.id === hlPop.id) || null : null;
 
+  // 按住 Ctrl 滚滚轮（触控板捏合也是这个事件）缩放正文字号；Ctrl + / Ctrl - / Ctrl 0 同效。
+  const fontSizeRef = useRef(settings.fontSize);
+  fontSizeRef.current = settings.fontSize;
+  useEffect(() => {
+    const MIN_FONT = 15;
+    const MAX_FONT = 32;
+    let acc = 0;
+    const apply = (delta: number) => {
+      const next = Math.max(MIN_FONT, Math.min(MAX_FONT, fontSizeRef.current + delta));
+      if (next === fontSizeRef.current) return;
+      fontSizeRef.current = next;
+      onSettingsChange({ fontSize: next });
+      toast(`字号 ${next} 像素`);
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+      // 往上滚（deltaY 为负）= 放大
+      acc -= event.deltaY * scale;
+      // 鼠标一格约 100，触控板是连续小增量，攒够 60 再动一档
+      if (Math.abs(acc) < 60) return;
+      apply(Math.sign(acc) * Math.max(1, Math.round(Math.abs(acc) / 100)));
+      acc = 0;
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (event.key === '=' || event.key === '+') {
+        event.preventDefault();
+        apply(1);
+      } else if (event.key === '-' || event.key === '_') {
+        event.preventDefault();
+        apply(-1);
+      } else if (event.key === '0') {
+        event.preventDefault();
+        fontSizeRef.current = 17;
+        onSettingsChange({ fontSize: 17 });
+        toast('字号 17 像素');
+      }
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onSettingsChange, toast]);
+
   useEffect(() => {
     const value = activeHl?.note || '';
     setNoteDraft(value);
@@ -1050,7 +1100,7 @@ export function Reader({
               className="range"
               type="range"
               min={15}
-              max={27}
+              max={32}
               step={1}
               value={settings.fontSize}
               onChange={(e) => onSettingsChange({ fontSize: Number(e.target.value) })}
@@ -1110,6 +1160,7 @@ export function Reader({
               <b>{settings.bilingual ? '一句一译' : '只看英文'}</b>
             </button>
           </div>
+          <div className="pref-hint">按住 Ctrl 滚滚轮可以缩放字号（Ctrl + / Ctrl - / Ctrl 0 也行）</div>
           <div className="prefs-foot">
             <button
               className="btn btn-sm"

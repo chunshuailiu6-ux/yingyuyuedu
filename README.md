@@ -34,6 +34,7 @@
 - **自动备份**：每次启动把书库快照到 `%APPDATA%\Margin-backups`（保留最近 8 份），删掉 `data` 也能整份取回；设置页里可以「打开备份文件夹」或「用最近备份恢复」（覆盖前会把当前数据再另存一份，恢复也能反悔）
 - **PDF 导入**：只取文字，按阅读顺序还原成段落；单栏 / 双栏自动判断，跳过页眉、页脚与页码，行尾断词会自动接回；双语 PDF 里的中文段落会被识别成译文，不会混进正文；扫描件（没有文字层）会提示先用 OCR 转换
 - **翻译缓存**：查过的词会缓存到本地，重复查词瞬间返回，断网也能看已查过的内容
+- **缩放字号**：按住 `Ctrl` 滚滚轮即可放大 / 缩小正文字号（`Ctrl` + `+` / `-` 同样管用，`Ctrl` + `0` 回到 17 像素），调完立刻记住
 - **快捷键**：`Ctrl+O` 导入，`Esc` 关闭弹层
 
 ## 运行
@@ -56,8 +57,8 @@ pnpm dev:electron   # 终端 2（Windows；其它平台用 MARGIN_DEV=1 electron
 
 ```bash
 pnpm run pack           # 免安装目录：release/win-unpacked/Margin.exe
-pnpm run dist           # NSIS 安装包：release/Margin Setup 1.3.2.exe
-pnpm run dist:portable  # 单文件免安装：release/Margin 1.3.2.exe
+pnpm run dist           # NSIS 安装包：release/Margin Setup 1.3.3.exe
+pnpm run dist:portable  # 单文件免安装：release/Margin 1.3.3.exe
 ```
 
 > `pnpm run pack` 生成的是可直接双击运行的免安装版本；`pnpm run dist` 会在打好图标与版本信息后生成安装包；`pnpm run dist:portable` 打包成一个约 74 MB 的自解压 exe，双击即用、不写注册表。
