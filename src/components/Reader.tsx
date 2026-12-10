@@ -111,6 +111,7 @@ export function Reader({
   const activeHl = hlPop ? article.highlights.find((h) => h.id === hlPop.id) || null : null;
 
   // 按住 Ctrl 滚滚轮（触控板捏合也是这个事件）缩放正文字号；Ctrl + / Ctrl - / Ctrl 0 同效。
+  // 放大是看得见的结果，不再弹「字号 N 像素」的提示。
   const fontSizeRef = useRef(settings.fontSize);
   fontSizeRef.current = settings.fontSize;
   useEffect(() => {
@@ -122,7 +123,6 @@ export function Reader({
       if (next === fontSizeRef.current) return;
       fontSizeRef.current = next;
       onSettingsChange({ fontSize: next });
-      toast(`字号 ${next} 像素`);
     };
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return;
@@ -149,7 +149,6 @@ export function Reader({
         event.preventDefault();
         fontSizeRef.current = 17;
         onSettingsChange({ fontSize: 17 });
-        toast('字号 17 像素');
       }
     };
     window.addEventListener('wheel', onWheel, { passive: false });
@@ -158,7 +157,7 @@ export function Reader({
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
     };
-  }, [onSettingsChange, toast]);
+  }, [onSettingsChange]);
 
   useEffect(() => {
     const value = activeHl?.note || '';

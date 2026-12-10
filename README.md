@@ -57,8 +57,8 @@ pnpm dev:electron   # 终端 2（Windows；其它平台用 MARGIN_DEV=1 electron
 
 ```bash
 pnpm run pack           # 免安装目录：release/win-unpacked/Margin.exe
-pnpm run dist           # NSIS 安装包：release/Margin Setup 1.3.3.exe
-pnpm run dist:portable  # 单文件免安装：release/Margin 1.3.3.exe
+pnpm run dist           # NSIS 安装包：release/Margin Setup 1.3.4.exe
+pnpm run dist:portable  # 单文件免安装：release/Margin 1.3.4.exe
 ```
 
 > `pnpm run pack` 生成的是可直接双击运行的免安装版本；`pnpm run dist` 会在打好图标与版本信息后生成安装包；`pnpm run dist:portable` 打包成一个约 74 MB 的自解压 exe，双击即用、不写注册表。
