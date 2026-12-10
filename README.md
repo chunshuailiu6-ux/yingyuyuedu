@@ -26,6 +26,7 @@
 - **专注阅读**：窗口最大化后自动收起左侧导航，整屏留给正文；还原窗口导航自动回来（阅读页左上角随时可以返回书架）
 - **三种主题**：白纸（默认，纯白底黑字）、纸色、墨色
 - **四种高亮色**（赭黄 / 鼠尾草绿 / 天青 / 胭脂），新标记有「笔刷扫过」动画
+- **高亮可以叠加**：句子高亮里再高亮一个词，两层颜色都在（外层淡、内层带下划线）；点叠加处弹的是**更短**那条高亮，词上的笔记不会被句子的高亮盖掉
 - **笔记**：高亮旁直接写批注，所有笔记在「笔记」页按文章归档，点击可跳回原文位置
 - **朗读**：系统内置英文语音（离线），可调语速
 - **阅读体验**：字号 / 行距 / 栏宽即时调节，顶部阅读进度线，段落序号；「只看英文」开关随时关掉译文
@@ -57,8 +58,8 @@ pnpm dev:electron   # 终端 2（Windows；其它平台用 MARGIN_DEV=1 electron
 
 ```bash
 pnpm run pack           # 免安装目录：release/win-unpacked/Margin.exe
-pnpm run dist           # NSIS 安装包：release/Margin Setup 1.3.4.exe
-pnpm run dist:portable  # 单文件免安装：release/Margin 1.3.4.exe
+pnpm run dist           # NSIS 安装包：release/Margin Setup 1.3.5.exe
+pnpm run dist:portable  # 单文件免安装：release/Margin 1.3.5.exe
 ```
 
 > `pnpm run pack` 生成的是可直接双击运行的免安装版本；`pnpm run dist` 会在打好图标与版本信息后生成安装包；`pnpm run dist:portable` 打包成一个约 74 MB 的自解压 exe，双击即用、不写注册表。

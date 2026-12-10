@@ -7,7 +7,7 @@ import type {
   Settings,
   TranslationResult,
 } from '../types';
-import { buildSegments } from '../lib/highlight';
+import { buildHighlightTree, type HlNode } from '../lib/highlight';
 import { offsetOfPoint, selectionToRanges, type SelRange } from '../lib/selection';
 import { readingMinutes, sentenceAround, wordAtOffset } from '../lib/text';
 import { splitSentences } from '../lib/sentences';
@@ -801,6 +801,41 @@ export function Reader({
   const words = article.wordCount || 0;
   const minutes = readingMinutes(words);
 
+  // 高亮可以一层套一层：外层是句子，内层是单词。点击时最里面（也就是最短的）
+  // 那个高亮优先弹出，短高亮的笔记不会被句子的高亮盖住。
+  const renderHlNodes = (nodes: Array<HlNode | string>, depth = 0): React.ReactNode[] =>
+    nodes.map((node, index) => {
+      if (typeof node === 'string') return <span key={`t${index}`}>{node}</span>;
+      const hl = node.hl;
+      const hasInner = node.children.some((child) => typeof child !== 'string');
+      return (
+        <mark
+          key={`${hl.id}-${index}`}
+          data-hid={hl.id}
+          className={[
+            'hl',
+            `hl-${hl.color}`,
+            depth > 0 ? 'is-inner' : '',
+            hasInner ? 'is-outer' : '',
+            pulse === hl.id ? 'is-focus' : '',
+            newIds.includes(hl.id) ? 'is-new' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          onClick={(e) => {
+            e.stopPropagation();
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setHlPop({ anchor: anchorFromRect(rect), id: hl.id });
+            setToolbar(null);
+            setWordCard(null);
+          }}
+        >
+          {renderHlNodes(node.children, depth + 1)}
+          {node.showNote ? <span className="hl-note-dot" /> : null}
+        </mark>
+      );
+    });
+
   const renderParagraph = (pi: number) => {
     const pairs = sentencePairs[pi] || [];
     const marks = highlightsByParagraph.get(pi) || [];
@@ -815,40 +850,13 @@ export function Reader({
               end: Math.min(sentence.end - sentence.start, h.end - sentence.start),
               note: h.end <= sentence.end ? h.note : undefined,
             }));
-          const segments = buildSegments(sentence.text, local);
+          const tree = buildHighlightTree(sentence.text, local);
           const zh = sentence.zh || zhMap[sentence.text] || '';
           const failed = !sentence.zh && !zh && failedZh.includes(sentence.text);
           return (
             <div className="pair" key={index}>
               <p className="sent" lang="en" data-pi={pi} data-start={sentence.start}>
-                {segments.map((segment, segIndex) => {
-                  if (!segment.hl) return <span key={segIndex}>{segment.text}</span>;
-                  const hl = segment.hl;
-                  return (
-                    <mark
-                      key={segIndex}
-                      data-hid={hl.id}
-                      className={[
-                        'hl',
-                        `hl-${hl.color}`,
-                        pulse === hl.id ? 'is-focus' : '',
-                        newIds.includes(hl.id) ? 'is-new' : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                        setHlPop({ anchor: anchorFromRect(rect), id: hl.id });
-                        setToolbar(null);
-                        setWordCard(null);
-                      }}
-                    >
-                      {segment.text}
-                      {segment.isLastOfHl ? <span className="hl-note-dot" /> : null}
-                    </mark>
-                  );
-                })}
+                {renderHlNodes(tree)}
               </p>
               {settings.bilingual ? (
                 zh ? (
