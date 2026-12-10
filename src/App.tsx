@@ -129,14 +129,21 @@ export default function App() {
           ai: { ...DEFAULT_SETTINGS.ai, ...((saved && saved.ai) || {}) },
         };
         // 1.2.7 起正文改成紧凑排版：老设置里的字号/行高/栏宽一次性迁移过来，
-        // 之后用户自己调过的值仍然生效。（1.3.0 又按每日英语听力的行距收紧到 1.5）
-        if (!localStorage.getItem('margin:typography-compact-2')) {
+        // 之后用户自己调过的值仍然生效。
+        // 1.3.2 起默认改成「上下滚动」单栏（同每日英语听力），两栏翻页变成可选项。
+        if (!localStorage.getItem('margin:typography-3')) {
           merged.fontSize = DEFAULT_SETTINGS.fontSize;
           merged.lineHeight = DEFAULT_SETTINGS.lineHeight;
           merged.measure = DEFAULT_SETTINGS.measure;
-          localStorage.setItem('margin:typography-compact-2', '1');
+          merged.layout = DEFAULT_SETTINGS.layout;
+          localStorage.setItem('margin:typography-3', '1');
           void api.settings
-            .set({ fontSize: merged.fontSize, lineHeight: merged.lineHeight, measure: merged.measure })
+            .set({
+              fontSize: merged.fontSize,
+              lineHeight: merged.lineHeight,
+              measure: merged.measure,
+              layout: merged.layout,
+            })
             .catch(() => undefined);
         }
         setSettings(merged);

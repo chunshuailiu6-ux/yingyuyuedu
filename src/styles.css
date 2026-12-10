@@ -1190,8 +1190,9 @@ textarea {
   column-gap: 44px;
   column-rule: 1px solid var(--line);
   column-fill: auto;
+  /* 不要加 will-change / translate3d：那会把整篇文章提到合成层，Windows 上
+     文字改用灰度抗锯齿，看上去发虚。这里只做 2D 平移，翻页时才临时合成。 */
   transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
-  will-change: transform;
 }
 
 /* 翻页模式里标题栏已经写了标题，正文直接从第一句开始（同每日英语听力的整屏阅读） */
@@ -1254,13 +1255,12 @@ textarea {
 }
 
 .article-title {
-  font-family: var(--font-display);
+  font-family: var(--font-read);
   font-size: clamp(19px, 1.5vw, 23px);
   font-weight: 600;
   line-height: 1.28;
   letter-spacing: -0.012em;
   margin: 7px 0 0;
-  font-variation-settings: 'opsz' 120;
 }
 
 .article-meta {
@@ -2564,6 +2564,15 @@ kbd {
 
 .segmented button:last-child {
   border-right: 0;
+}
+
+/* 排版浮层里的中文分段控件：不要等宽大写字距那一套 */
+.pref-seg button {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  padding: 5px 9px;
 }
 
 .segmented button:hover {

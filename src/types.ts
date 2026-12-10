@@ -96,6 +96,7 @@ export interface AiNote {
 
 export interface Settings {
   theme: 'plain' | 'paper' | 'night';
+  layout: 'scroll' | 'paged';
   fontSize: number;
   lineHeight: number;
   measure: number;

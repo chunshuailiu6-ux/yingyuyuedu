@@ -68,6 +68,27 @@ export function SettingsView({
 
             <div className="set-row">
               <div>
+                <div className="set-label">翻页方式</div>
+                <div className="set-hint">上下滚动和每日英语听力一样，滚轮就是正常滚动；两栏翻页适合大屏。</div>
+              </div>
+              <div className="segmented">
+                <button
+                  className={settings.layout === 'scroll' ? 'is-active' : ''}
+                  onClick={() => onChange({ layout: 'scroll' })}
+                >
+                  上下滚动
+                </button>
+                <button
+                  className={settings.layout === 'paged' ? 'is-active' : ''}
+                  onClick={() => onChange({ layout: 'paged' })}
+                >
+                  两栏翻页
+                </button>
+              </div>
+            </div>
+
+            <div className="set-row">
+              <div>
                 <div className="set-label">一句一译</div>
                 <div className="set-hint">
                   每句英文下面跟一行中文。文件自带译文的直接复用，没带的按需翻译。

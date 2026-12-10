@@ -102,10 +102,11 @@ export function Reader({
   const [cols, setCols] = useState(2);
 
   const paged = useMemo(() => {
+    if (settings.layout !== 'paged') return false;
     if (!wide) return false;
     const total = article.paragraphs.reduce((sum, p) => sum + p.length, 0);
     return total >= 400 && article.paragraphs.length >= 3;
-  }, [wide, article.paragraphs]);
+  }, [wide, article.paragraphs, settings.layout]);
 
   const activeHl = hlPop ? article.highlights.find((h) => h.id === hlPop.id) || null : null;
 
@@ -159,6 +160,7 @@ export function Reader({
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
   const [shift, setShift] = useState(0);
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
 
   const applyPage = useCallback(
     (index: number, options: { silent?: boolean } = {}) => {
@@ -901,14 +903,12 @@ export function Reader({
               '--reader-lh': String(settings.lineHeight),
               '--reader-measure': `${settings.measure}ch`,
               ...(paged ? { columnCount: cols } : {}),
-              ...(paged ? { transform: `translate3d(${-shift}px, 0, 0)` } : {}),
+              // 对齐到物理像素，避免小数位移让文字发虚（Windows 上 sin 明显）
+              ...(paged ? { transform: `translateX(${-(Math.round(shift * dpr) / dpr)}px)` } : {}),
             } as React.CSSProperties
           }
         >
           <header className="article-head">
-            <div className="article-kicker">
-              阅读 <span>·</span> {article.highlights.length} 处标记
-            </div>
             <h1 className="article-title">{article.title}</h1>
             <div className="article-meta">
               {article.source ? (
@@ -1069,6 +1069,23 @@ export function Reader({
             />
             <b>{settings.lineHeight.toFixed(2)}</b>
           </label>
+          <div className="pref-row">
+            <span>翻页</span>
+            <div className="segmented pref-seg">
+              <button
+                className={settings.layout === 'scroll' ? 'is-active' : ''}
+                onClick={() => onSettingsChange({ layout: 'scroll' })}
+              >
+                上下滚动
+              </button>
+              <button
+                className={settings.layout === 'paged' ? 'is-active' : ''}
+                onClick={() => onSettingsChange({ layout: 'paged' })}
+              >
+                两栏翻页
+              </button>
+            </div>
+          </div>
           <label className="pref-row">
             <span>栏宽</span>
             <input
@@ -1096,7 +1113,7 @@ export function Reader({
           <div className="prefs-foot">
             <button
               className="btn btn-sm"
-              onClick={() => onSettingsChange({ fontSize: 17, lineHeight: 1.5, measure: 52 })}
+              onClick={() => onSettingsChange({ fontSize: 17, lineHeight: 1.5, measure: 68, layout: 'scroll' })}
             >
               恢复默认
             </button>
