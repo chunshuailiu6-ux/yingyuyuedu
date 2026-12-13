@@ -1,4 +1,4 @@
-// 缩放后高亮是否还贴着字；删除文章是否清掉 PDF 原件
+﻿// 缩放后高亮是否还贴着字；删除文章是否清掉 PDF 原件
 import { _electron as electron } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +41,7 @@ await page.waitForTimeout(2800);
 
 // 选中一段 → 高亮
 await page.evaluate(() => {
-  const layer = document.querySelector('.pdf-page .pdf-text');
+  const layer = document.querySelector('.pdf-page .pdf-lines');
   const spans = [...layer.querySelectorAll('span')].filter((s) => (s.textContent || '').trim().length > 3);
   const range = document.createRange();
   range.setStart(spans[2].firstChild, 0);
@@ -53,7 +53,7 @@ await page.evaluate(() => {
 });
 await page.waitForSelector('.toolbar .swatch', { timeout: 8000 });
 const before = await page.evaluate(() => {
-  const layer = document.querySelector('.pdf-page .pdf-text');
+  const layer = document.querySelector('.pdf-page .pdf-lines');
   const spans = [...layer.querySelectorAll('span')].filter((s) => (s.textContent || '').trim().length > 3);
   const span = spans[2].getBoundingClientRect();
   return { spanLeft: Math.round(span.left), spanTop: Math.round(span.top), pageWidth: Math.round(document.querySelector('.pdf-page').getBoundingClientRect().width) };
@@ -63,7 +63,7 @@ await page.waitForTimeout(600);
 
 const measure = () =>
   page.evaluate(() => {
-    const layer = document.querySelector('.pdf-page .pdf-text');
+    const layer = document.querySelector('.pdf-page .pdf-lines');
     const spans = [...layer.querySelectorAll('span')].filter((s) => (s.textContent || '').trim().length > 3);
     const span = spans[2].getBoundingClientRect();
     const overlay = document.querySelector('.pdf-hl-layer .pdf-hl').getBoundingClientRect();
@@ -73,7 +73,7 @@ const measure = () =>
       overlayW: Math.round(overlay.width),
       spanW: Math.round(span.width),
       pageWidth: Math.round(document.querySelector('.pdf-page').getBoundingClientRect().width),
-      spans: document.querySelectorAll('.pdf-text span').length,
+      spans: document.querySelectorAll('.pdf-line').length,
     };
   });
 

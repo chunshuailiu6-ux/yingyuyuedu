@@ -1,4 +1,4 @@
-// 打包后的 exe 里 PDF 也能按原样渲染
+﻿// 打包后的 exe 里 PDF 也能按原样渲染
 import { _electron as electron } from 'playwright-core';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -53,7 +53,7 @@ console.log(
       }
       return {
         pages: document.querySelectorAll('.pdf-page').length,
-        spans: document.querySelectorAll('.pdf-text span').length,
+        spans: document.querySelectorAll('.pdf-line').length,
         ink,
         width: Math.round((document.querySelector('.pdf-page') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width),
       };

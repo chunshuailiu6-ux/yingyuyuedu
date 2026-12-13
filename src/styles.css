@@ -3190,8 +3190,9 @@ kbd {
 }
 
 
-/* ---------------------------------------------------------------- PDF Ô­ÎÄ */
-/* µ¼ÈëµÄ PDF °´Ô­ÑùÏÔÊ¾£ºÃ¿Ò³Ò»ÕÅ»­²¼ + Ò»²ãÍ¸Ã÷¿ÉÑ¡ÎÄ×Ö + ¸ßÁÁ¸²¸Ç²ã */
+/* ---------------------------------------------------------------- PDF åŸæ–‡ */
+/* å¯¼å…¥çš„ PDF æŒ‰åŸæ ·æ˜¾ç¤ºï¼šæ¯ä¸€é¡µæŠŠ PDF çš„æ–‡å­—æŒ‰è¡Œè¿˜åŸæˆçœŸæ–‡æœ¬ï¼Œ
+   ä½ç½®ã€å­—å·ã€è¡Œå®½éƒ½ç…§ PDF æ¥ï¼›æ‰«æä»¶æ‰é€€å›ä½å›¾ã€‚ */
 .pdf-reader .reader-scroll {
   background: var(--paper-3);
   padding: 26px 0 60px;
@@ -3206,37 +3207,45 @@ kbd {
 
 .pdf-page {
   position: relative;
-  background: #fff;
+  background: var(--paper);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 10px 26px -14px rgba(0, 0, 0, 0.18);
   border-radius: 2px;
   overflow: hidden;
 }
 
-.pdf-page canvas {
+/* ä½å›¾åº•å­ï¼ˆæ‰«æä»¶ã€å¸¦æ’å›¾çš„é¡µé¢ï¼‰ï¼šåªè´Ÿè´£å›¾å’Œè¡¨æ ¼çº¿ï¼Œæ–‡å­—ç”± .pdf-line ç”» */
+.pdf-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.pdf-canvas canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.pdf-text {
+.pdf-lines {
   position: absolute;
   inset: 0;
   overflow: hidden;
   line-height: 1;
-  /* Í¸Ã÷ÎÄ×Ö£ºÖ»ÓÃÀ´Ñ¡ÖĞºÍ²é´Ê£¬²»ÄÜ¿´¼û */
-  color: transparent;
+  color: var(--ink);
+}
+
+.pdf-line {
+  position: absolute;
+  white-space: pre;
+  line-height: 1;
+  transform-origin: 0 0;
+  font-family: var(--font-read);
+  font-kerning: none;
+  font-variant-ligatures: none;
   user-select: text;
   cursor: text;
 }
 
-.pdf-text span {
-  position: absolute;
-  white-space: pre;
-  transform-origin: 0 0;
-  color: transparent;
-}
-
-.pdf-text ::selection {
+.pdf-lines ::selection {
   background: rgba(120, 160, 210, 0.35);
 }
 
@@ -3244,19 +3253,18 @@ kbd {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 0;
+}
+
+.pdf-lines {
+  z-index: 1;
 }
 
 .pdf-hl-layer .pdf-hl {
   position: absolute;
-  pointer-events: auto;
   border-radius: 1px;
   background: color-mix(in srgb, var(--hl-strong) 34%, transparent);
   box-shadow: inset 0 -1.5px 0 var(--hl-strong);
-  cursor: pointer;
-}
-
-.pdf-hl-layer .pdf-hl:hover {
-  background: color-mix(in srgb, var(--hl-strong) 46%, transparent);
 }
 
 .pdf-page-num {
@@ -3299,7 +3307,7 @@ kbd {
   min-width: 0;
 }
 
-/* ÔçÆÚµ¼ÈëµÄ PDF ÊÇÖØÅÅÎÄ±¾£¬¸ø¸öÌáÊ¾Ìõ */
+/* æ—©æœŸå¯¼å…¥çš„ PDF æ˜¯é‡æ’æ–‡æœ¬ï¼Œç»™ä¸ªæç¤ºæ¡ */
 .pdf-hint {
   margin-top: 12px;
   padding: 9px 12px;

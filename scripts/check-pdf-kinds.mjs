@@ -1,4 +1,4 @@
-// 两栏试卷型 PDF + 纯扫描件：能不能按原样显示
+﻿// 两栏试卷型 PDF + 纯扫描件：能不能按原样显示
 import { _electron as electron } from 'playwright-core';
 import path from 'node:path';
 import { prepareProfile, profileArgs } from './profile.mjs';
@@ -55,7 +55,7 @@ for (let i = 0; i < cards; i += 1) {
     return {
       title: document.querySelector('.reader-title')?.textContent?.slice(0, 20),
       pages: rounds.length,
-      spans: document.querySelectorAll('.pdf-text span').length,
+      spans: document.querySelectorAll('.pdf-line').length,
       ink,
       width: rounds[0] ? Math.round(rounds[0].getBoundingClientRect().width) : 0,
     };

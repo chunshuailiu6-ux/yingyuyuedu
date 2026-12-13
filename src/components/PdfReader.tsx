@@ -1,7 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Article, FavoriteDraft, HlRect, Highlight, HighlightColor, Settings, TranslationResult } from '../types';
 import { api } from '../lib/api';
-import { openPdf, measureTextLayer, type PageTextBox, type PdfDoc, type PdfPage } from '../lib/pdf';
+import {
+  baselineOffset,
+  openPdf,
+  pageHasImages,
+  pageLines,
+  pageSize,
+  renderPageCanvas,
+  type PdfDoc,
+  type PdfLine,
+  type PdfPage,
+} from '../lib/pdf';
 import { speak } from '../lib/speech';
 import { Popover, anchorFromRect, type Anchor } from './Popover';
 import { WordCard } from './WordCard';
@@ -21,6 +31,8 @@ import {
 const COLORS: HighlightColor[] = ['ochre', 'sage', 'sky', 'rose'];
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
+/** 跟正文一致的字体栈，PDF 按行复刻时用 */
+const PDF_FONT = "var(--font-read)";
 
 interface Props {
   article: Article;
@@ -36,11 +48,18 @@ interface Props {
   toast: (message: string, kind?: 'info' | 'error') => void;
 }
 
-interface RenderedPage {
+interface PageEntry {
   index: number;
   page: PdfPage;
   width: number;
   height: number;
+}
+
+interface PageContent {
+  lines: PdfLine[];
+  /** 扫描件或缺图页面的位图底子 */
+  canvas?: HTMLCanvasElement;
+  canvasScale: number;
 }
 
 interface SelectionState {
@@ -57,14 +76,13 @@ interface WordState {
   context: string;
 }
 
-/** 页面坐标（0~1）↔ 屏幕坐标；矩形上下收一点，让底色贴着字而不是行框 */
+/** 页面坐标（0~1）↔ 屏幕坐标；上下收一点，让底色贴着字 */
 function rectToFraction(rect: DOMRect, pageRect: DOMRect): HlRect {
-  const y = rect.top - pageRect.top + rect.height * 0.16;
   return {
     x: (rect.left - pageRect.left) / pageRect.width,
-    y: y / pageRect.height,
+    y: (rect.top - pageRect.top + rect.height * 0.1) / pageRect.height,
     w: rect.width / pageRect.width,
-    h: (rect.height * 0.72) / pageRect.height,
+    h: (rect.height * 0.8) / pageRect.height,
   };
 }
 
@@ -74,7 +92,6 @@ function pageOfNode(node: Node | null): HTMLElement | null {
   return el ? el.closest<HTMLElement>('.pdf-page') : null;
 }
 
-/** 选区里「单词」的上下文：同一文字层里前后各截一段 */
 function contextAround(text: string, start: number, end: number): string {
   const from = Math.max(0, start - 60);
   const to = Math.min(text.length, end + 60);
@@ -94,9 +111,11 @@ export function PdfReader({
   onSettingsChange,
   toast,
 }: Props) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<PdfDoc | null>(null);
-  const [pages, setPages] = useState<RenderedPage[]>([]);
+  const [pages, setPages] = useState<PageEntry[]>([]);
+  const [content, setContent] = useState<Record<number, PageContent>>({});
   const [zoom, setZoom] = useState(1);
   const [width, setWidth] = useState(0);
   const [current, setCurrent] = useState(1);
@@ -107,9 +126,10 @@ export function PdfReader({
   const [hlPop, setHlPop] = useState<{ anchor: Anchor; id: string } | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [prefs, setPrefs] = useState<Anchor | null>(null);
-  const renderedRef = useRef<Set<number>>(new Set());
-  const canvasRefs = useRef<Map<number, HTMLCanvasElement>>(new Map());
-  const textRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const loadingRef = useRef<Set<number>>(new Set());
+  const doneRef = useRef<Set<string>>(new Set());
+  const linesCache = useRef<Map<number, PdfLine[]>>(new Map());
+  const imageCache = useRef<Map<number, boolean>>(new Map());
 
   const highlightsByPage = useMemo(() => {
     const map = new Map<number, Highlight[]>();
@@ -124,14 +144,16 @@ export function PdfReader({
 
   const activeHl = hlPop ? article.highlights.find((h) => h.id === hlPop.id) || null : null;
 
-  // 载入 PDF 原件
+  // ---------------------------------------------------------------- 载入原件
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError('');
-    renderedRef.current.clear();
-    canvasRefs.current.clear();
-    textRefs.current.clear();
+    setContent({});
+    setPages([]);
+    linesCache.current.clear();
+    imageCache.current.clear();
+    loadingRef.current.clear();
     (async () => {
       try {
         const payload = await api.pdfData(article.id);
@@ -144,11 +166,11 @@ export function PdfReader({
         const bytes = payload.data instanceof Uint8Array ? payload.data : new Uint8Array(payload.data as ArrayBufferLike);
         const loaded = await openPdf(bytes);
         if (!alive) return;
-        const list: RenderedPage[] = [];
+        const list: PageEntry[] = [];
         for (let i = 1; i <= loaded.numPages; i += 1) {
           const page = await loaded.getPage(i);
-          const vp = page.getViewport({ scale: 1 });
-          list.push({ index: i - 1, page, width: vp.width, height: vp.height });
+          const size = pageSize(page);
+          list.push({ index: i - 1, page, width: size.width, height: size.height });
         }
         setDoc(loaded);
         setPages(list);
@@ -164,8 +186,7 @@ export function PdfReader({
     };
   }, [article.id]);
 
-  // 可用宽度：从阅读区自己量，避免被页面内容撑大（那会形成正反馈）
-  const rootRef = useRef<HTMLDivElement>(null);
+  // ------------------------------------------------------------ 可用宽度 / 缩放
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -176,81 +197,107 @@ export function PdfReader({
     return () => observer.disconnect();
   }, []);
 
-  // 所有页面共用一个缩放系数：先按宽度铺满，再乘用户缩放
   const scale = useMemo(() => {
     if (!pages.length || !width) return 0;
     const fit = Math.min(4, Math.max(0.2, (width - 96) / pages[0].width));
     return fit * zoom;
   }, [pages, width, zoom]);
 
-  // 渲染单页：canvas + 透明文字层
-  const renderPage = useCallback(
-    async (entry: RenderedPage) => {
-      if (renderedRef.current.has(entry.index)) return;
-      renderedRef.current.add(entry.index);
-      const canvas = canvasRefs.current.get(entry.index);
-      const layer = textRefs.current.get(entry.index);
-      if (!canvas || !layer) return;
-      const viewport = entry.page.getViewport({ scale });
-      const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-      canvas.width = Math.round(viewport.width * dpr);
-      canvas.height = Math.round(viewport.height * dpr);
-      canvas.style.width = `${viewport.width}px`;
-      canvas.style.height = `${viewport.height}px`;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      await entry.page.render({ canvasContext: ctx, viewport, transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0] }).promise;
-      const boxes = await measureTextLayer(entry.page, viewport);
-      layer.style.width = `${viewport.width}px`;
-      layer.style.height = `${viewport.height}px`;
-      layer.replaceChildren(
-        ...boxes.map((box: PageTextBox) => {
-          const span = document.createElement('span');
-          span.textContent = box.str;
-          span.style.left = `${box.left}px`;
-          span.style.top = `${box.top}px`;
-          span.style.fontSize = `${box.fontSize}px`;
-          span.style.fontFamily = 'sans-serif';
-          span.style.height = `${box.height}px`;
-          return span;
-        })
-      );
-      // 让文字层里每个 span 的宽度尽量贴合原文字（横向缩放到目标宽度）
-      const spans = layer.querySelectorAll('span');
-      spans.forEach((span, i) => {
-        const box = boxes[i];
-        if (!box) return;
-        const natural = span.getBoundingClientRect().width;
-        if (natural > 0 && Math.abs(natural - box.width) > 0.5) {
-          span.style.transform = `scaleX(${box.width / natural})`;
+  // -------------------------------------------------------------- 单页内容
+  const loadPage = useCallback(
+    async (entry: PageEntry, force = false) => {
+      const key = `${entry.index}@${scale}`;
+      if (!force && (loadingRef.current.has(entry.index) || doneRef.current.has(key))) return;
+      loadingRef.current.add(entry.index);
+      try {
+        let lines = linesCache.current.get(entry.index);
+        if (!lines) {
+          lines = await pageLines(entry.page);
+          linesCache.current.set(entry.index, lines);
         }
-      });
+        let images = imageCache.current.get(entry.index);
+        if (images === undefined) {
+          images = lines.length ? await pageHasImages(entry.page) : true;
+          imageCache.current.set(entry.index, images);
+        }
+        let canvas: HTMLCanvasElement | undefined;
+        if (!lines.length || images) {
+          const rendered = await renderPageCanvas(entry.page, scale, images ? lines : []);
+          canvas = rendered.canvas;
+        }
+        doneRef.current.add(key);
+        setContent((prev) => ({ ...prev, [entry.index]: { lines, canvas, canvasScale: scale } }));
+      } catch {
+        // 单页失败不影响别的页
+      } finally {
+        loadingRef.current.delete(entry.index);
+      }
     },
     [scale]
   );
 
-  // 缩放或窗口变化时清掉缓存重画，并用 IntersectionObserver 只渲染附近的页
+  // 缩小/放大后位图要按新尺寸重画（文字部分不用，按行重排即可）
+  const scaleRef = useRef(scale);
+  useEffect(() => {
+    if (scaleRef.current === scale) return;
+    scaleRef.current = scale;
+    setContent((prev) => {
+      const next: Record<number, PageContent> = {};
+      for (const [key, value] of Object.entries(prev)) {
+        next[Number(key)] = value.canvas ? { ...value, canvas: undefined, canvasScale: 0 } : value;
+      }
+      return next;
+    });
+    loadingRef.current.clear();
+    doneRef.current.clear();
+  }, [scale]);
+
   useEffect(() => {
     if (!pages.length || !scale) return;
     const el = scrollRef.current;
     if (!el) return;
-    renderedRef.current.clear();
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           const index = Number((entry.target as HTMLElement).dataset.page);
           const found = pages[index];
-          if (found) void renderPage(found);
+          if (found) void loadPage(found);
         }
       },
       { root: el, rootMargin: '900px 0px' }
     );
     el.querySelectorAll('.pdf-page').forEach((node) => io.observe(node));
     return () => io.disconnect();
-  }, [pages, scale, renderPage]);
+  }, [pages, scale, loadPage]);
 
-  // 缩放：Ctrl + 滚轮
+  // 让每行横向贴合 PDF 原来的宽度。字体的字宽跟 PDF 不一样，多出来的部分摊到词间距上
+  // （PDF 本身也是两端对齐的），尽量少拉伸字形，看起来才像原文。
+  useLayoutEffect(() => {
+    const root = scrollRef.current;
+    if (!root) return;
+    root.querySelectorAll<HTMLElement>('.pdf-line').forEach((span) => {
+      span.style.transform = '';
+      span.style.wordSpacing = '';
+      const target = Number(span.dataset.w || 0);
+      const natural = span.getBoundingClientRect().width;
+      if (!(target > 1) || !(natural > 1)) return;
+      const extra = target - natural;
+      const fontSize = parseFloat(span.style.fontSize) || 16;
+      const spaces = (span.textContent || '').match(/ /g)?.length ?? 0;
+      if (spaces > 0 && Math.abs(extra) <= fontSize * 0.55 * spaces) {
+        span.style.wordSpacing = `${extra / spaces}px`;
+        return;
+      }
+      // 没有空格的短行（标题）只做很小的拉伸，拉多了字形会难看
+      const ratio = target / natural;
+      if (Math.abs(ratio - 1) > 0.004 && Math.abs(ratio - 1) <= 0.1) {
+        span.style.transform = `scaleX(${ratio})`;
+      }
+    });
+  }, [content, scale]);
+
+  // Ctrl + 滚轮缩放
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -259,7 +306,7 @@ export function PdfReader({
       if (!event.ctrlKey) return;
       event.preventDefault();
       const now = Date.now();
-      if (now - last < 90) return; // 一次滚轮会连发多个事件，节流一下
+      if (now - last < 90) return;
       last = now;
       setZoom((prev) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number((prev + (event.deltaY < 0 ? 0.1 : -0.1)).toFixed(2)))));
     };
@@ -272,11 +319,10 @@ export function PdfReader({
     if (!el) return;
     const max = el.scrollHeight - el.clientHeight;
     const ratio = max > 0 ? el.scrollTop / max : 1;
-    const pageNodes = el.querySelectorAll<HTMLElement>('.pdf-page');
+    const host = el.getBoundingClientRect();
     let visible = 1;
-    for (const node of pageNodes) {
+    for (const node of el.querySelectorAll<HTMLElement>('.pdf-page')) {
       const rect = node.getBoundingClientRect();
-      const host = el.getBoundingClientRect();
       if (rect.bottom > host.top + host.height * 0.35) {
         visible = Number(node.dataset.page) + 1;
         break;
@@ -287,8 +333,8 @@ export function PdfReader({
     if (Math.abs(rounded - (article.progress || 0)) > 0.004) onPatch({ progress: rounded });
   };
 
-  // 选中文字 → 工具栏（高亮 / 翻译 / 收藏 / 笔记 / 复制 / 朗读）
-  const handleMouseUp = (event: React.MouseEvent) => {
+  // ------------------------------------------------------------ 选区 / 高亮
+  const handleMouseUp = () => {
     const selection = window.getSelection();
     const text = selection?.toString().replace(/\s+/g, ' ').trim();
     if (!selection || !text || !selection.rangeCount) {
@@ -306,18 +352,24 @@ export function PdfReader({
     let anchorRect: DOMRect | null = null;
     for (const clientRect of Array.from(range.getClientRects())) {
       if (clientRect.width < 1 || clientRect.height < 1) continue;
-      // 只保留落在这张页面里的矩形
       if (clientRect.bottom < pageRect.top || clientRect.top > pageRect.bottom) continue;
-      if (clientRect.right < pageRect.left || clientRect.left > pageRect.right) continue;
-      rects.push(rectToFraction(clientRect, pageRect));
+      const next = rectToFraction(clientRect, pageRect);
+      // 同一行有时会返回两条几乎重合的矩形，去掉重复的那条
+      const duplicate = rects.some(
+        (rect) =>
+          Math.abs(rect.y - next.y) * pageRect.height <= 2 &&
+          Math.abs(rect.x - next.x) * pageRect.width <= 2 &&
+          Math.abs(rect.w - next.w) * pageRect.width <= 3
+      );
+      if (duplicate) continue;
+      rects.push(next);
       if (!anchorRect) anchorRect = clientRect;
     }
     if (!rects.length || !anchorRect) {
       setToolbar(null);
       return;
     }
-    const node = range.startContainer;
-    const full = pageEl.querySelector<HTMLElement>('.pdf-text')?.textContent || '';
+    const full = pageEl.querySelector<HTMLElement>('.pdf-lines')?.textContent || '';
     const at = full.indexOf(text);
     setToolbar({
       anchor: anchorFromRect(anchorRect),
@@ -328,18 +380,15 @@ export function PdfReader({
     });
     setHlPop(null);
     setWordCard(null);
-    void event;
   };
 
-  // 双击选词 → 词卡
-  const handleDoubleClick = (event: React.MouseEvent) => {
+  const handleDoubleClick = () => {
     const selection = window.getSelection();
     const term = selection?.toString().trim();
-    if (!term || term.length > 40) return;
-    const rect = selection?.getRangeAt(0).getBoundingClientRect();
-    if (!rect) return;
+    const rect = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
+    if (!term || term.length > 40 || !rect) return;
     const pageEl = pageOfNode(selection?.anchorNode || null);
-    const full = pageEl?.querySelector<HTMLElement>('.pdf-text')?.textContent || '';
+    const full = pageEl?.querySelector<HTMLElement>('.pdf-lines')?.textContent || '';
     const at = full.indexOf(term);
     setWordCard({
       anchor: anchorFromRect(rect),
@@ -347,7 +396,42 @@ export function PdfReader({
       context: at >= 0 ? contextAround(full, at, at + term.length) : term,
     });
     setToolbar(null);
-    void event;
+  };
+
+  /** 点在高亮上（不是拖选）就弹出高亮卡片；短的那条优先 */
+  const handleClick = (event: React.MouseEvent) => {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+    const target = event.target as HTMLElement;
+    const pageEl = target.closest<HTMLElement>('.pdf-page');
+    if (!pageEl) return;
+    const pageRect = pageEl.getBoundingClientRect();
+    const fx = (event.clientX - pageRect.left) / pageRect.width;
+    const fy = (event.clientY - pageRect.top) / pageRect.height;
+    const pageIndex = Number(pageEl.dataset.page);
+    const hits: { hl: Highlight; rect: HlRect }[] = [];
+    for (const hl of highlightsByPage.get(pageIndex) || []) {
+      for (const rect of hl.rects || []) {
+        if (fx >= rect.x && fx <= rect.x + rect.w && fy >= rect.y && fy <= rect.y + rect.h) {
+          hits.push({ hl, rect });
+          break;
+        }
+      }
+    }
+    if (!hits.length) return;
+    hits.sort((a, b) => a.hl.text.length - b.hl.text.length);
+    const best = hits[0];
+    setHlPop({
+      anchor: {
+        x: pageRect.left + best.rect.x * pageRect.width,
+        y: pageRect.top + best.rect.y * pageRect.height,
+        w: best.rect.w * pageRect.width,
+        h: best.rect.h * pageRect.height,
+      },
+      id: best.hl.id,
+    });
+    setToolbar(null);
+    setWordCard(null);
   };
 
   const makeHighlight = (color: HighlightColor, note = '') => {
@@ -384,7 +468,7 @@ export function PdfReader({
     setNoteDraft((activeHl?.note || '').trim());
   }, [activeHl?.id]);
 
-  const favorite = async (term: string, context: string) => {
+  const favorite = (term: string, context: string) => {
     onToggleFavorite({
       term,
       kind: term.includes(' ') ? 'phrase' : 'word',
@@ -425,7 +509,9 @@ export function PdfReader({
           <button
             className="icon-btn"
             title="缩放"
-            onClick={(e) => setPrefs((prev) => (prev ? null : anchorFromRect((e.currentTarget as HTMLElement).getBoundingClientRect())))}
+            onClick={(e) =>
+              setPrefs((prev) => (prev ? null : anchorFromRect((e.currentTarget as HTMLElement).getBoundingClientRect())))
+            }
           >
             <IconType size={17} />
           </button>
@@ -448,7 +534,14 @@ export function PdfReader({
         <div className="reader-progress" style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>
 
-      <div className="reader-scroll pdf-scroll" ref={scrollRef} onScroll={handleScroll} onMouseUp={handleMouseUp} onDoubleClick={handleDoubleClick}>
+      <div
+        className="reader-scroll pdf-scroll"
+        ref={scrollRef}
+        onScroll={handleScroll}
+        onMouseUp={handleMouseUp}
+        onDoubleClick={handleDoubleClick}
+        onClick={handleClick}
+      >
         {loading ? <div className="pdf-loading">正在打开 PDF…</div> : null}
         {error ? (
           <div className="pdf-error">
@@ -458,29 +551,27 @@ export function PdfReader({
         ) : null}
         <div className="pdf-stack">
           {pages.map((entry) => {
-            const width = entry.width * scale;
-            const height = entry.height * scale;
+            const pageWidth = entry.width * scale;
+            const pageHeight = entry.height * scale;
+            const state = content[entry.index];
+            const lines = state?.lines || [];
             const marks = highlightsByPage.get(entry.index) || [];
             return (
               <div
                 className="pdf-page"
                 key={entry.index}
                 data-page={entry.index}
-                style={{ width, height }}
+                style={{ width: pageWidth, height: pageHeight }}
               >
-                <canvas
-                  ref={(node) => {
-                    if (node) canvasRefs.current.set(entry.index, node);
-                    else canvasRefs.current.delete(entry.index);
-                  }}
-                />
-                <div
-                  className="pdf-text"
-                  ref={(node) => {
-                    if (node) textRefs.current.set(entry.index, node);
-                    else textRefs.current.delete(entry.index);
-                  }}
-                />
+                {state?.canvas ? (
+                  <div
+                    className="pdf-canvas"
+                    ref={(node) => {
+                      if (!node) return;
+                      node.replaceChildren(state.canvas as HTMLCanvasElement);
+                    }}
+                  />
+                ) : null}
                 <div className="pdf-hl-layer">
                   {marks.map((hl) =>
                     (hl.rects || []).map((rect, i) => (
@@ -493,17 +584,30 @@ export function PdfReader({
                           width: `${rect.w * 100}%`,
                           height: `${rect.h * 100}%`,
                         }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setHlPop({ anchor: anchorFromRect((e.currentTarget as HTMLElement).getBoundingClientRect()), id: hl.id });
-                          setToolbar(null);
-                          setWordCard(null);
-                        }}
                       />
                     ))
                   )}
                 </div>
-                <div className="pdf-page-num">{entry.index + 1}</div>
+                <div className="pdf-lines">
+                  {lines.map((line, i) => {
+                    const fontSize = line.fontSize * scale;
+                    const top = line.baseline * scale - baselineOffset(fontSize, PDF_FONT);
+                    return (
+                      <span
+                        key={`${entry.index}-${i}`}
+                        className="pdf-line"
+                        data-w={Math.round(line.width * scale)}
+                        style={{
+                          left: line.left * scale,
+                          top,
+                          fontSize,
+                        }}
+                      >
+                        {line.str}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}
@@ -529,10 +633,7 @@ export function PdfReader({
             </div>
             <div className="pref-hint">按住 Ctrl 滚滚轮也能缩放页面</div>
             <div className="prefs-foot">
-              <button
-                className="btn btn-sm"
-                onClick={() => setZoom(1)}
-              >
+              <button className="btn btn-sm" onClick={() => setZoom(1)}>
                 适应宽度
               </button>
               <span className="grow" />
@@ -566,7 +667,7 @@ export function PdfReader({
             <button
               className="tb-btn"
               onClick={() => {
-                void favorite(toolbar.text, toolbar.context);
+                favorite(toolbar.text, toolbar.context);
                 setToolbar(null);
               }}
               title="收藏"
@@ -638,7 +739,7 @@ export function PdfReader({
               className="mini-btn"
               title="收藏这一句"
               onClick={() => {
-                void favorite(activeHl.text, activeHl.text);
+                favorite(activeHl.text, activeHl.text);
                 setHlPop(null);
               }}
             >

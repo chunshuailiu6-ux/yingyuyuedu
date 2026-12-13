@@ -1,4 +1,4 @@
-// PDF 按原样显示：页面渲染、透明文字层、选中高亮、缩放
+﻿// PDF 按原样显示：页面渲染、透明文字层、选中高亮、缩放
 import { _electron as electron } from 'playwright-core';
 import path from 'node:path';
 import { prepareProfile, profileArgs } from './profile.mjs';
@@ -54,7 +54,7 @@ const view = await page.evaluate(() => {
     canvases: canvases.length,
     firstCanvas: first ? `${first.width}x${first.height}` : null,
     inkPixels: ink,
-    textSpans: document.querySelectorAll('.pdf-text span').length,
+    textSpans: document.querySelectorAll('.pdf-line').length,
     pageWidth: pages[0] ? Math.round(pages[0].getBoundingClientRect().width) : 0,
     subline: document.querySelector('.reader-sub')?.textContent?.replace(/\s+/g, ' ').trim(),
   };
@@ -63,7 +63,7 @@ console.log('视图:', JSON.stringify(view));
 
 // 选中第一页上的一行字 → 工具栏 → 高亮
 const selected = await page.evaluate(() => {
-  const layer = document.querySelector('.pdf-page .pdf-text');
+  const layer = document.querySelector('.pdf-page .pdf-lines');
   const spans = [...layer.querySelectorAll('span')].filter((s) => (s.textContent || '').trim().length > 3);
   if (!spans.length) return null;
   const a = spans[0];
@@ -127,7 +127,7 @@ console.log('缩放后:', JSON.stringify(zoomed));
 
 // 高亮位置是否压在刚选中的文字上
 const aligned = await page.evaluate(() => {
-  const layer = document.querySelector('.pdf-page .pdf-text');
+  const layer = document.querySelector('.pdf-page .pdf-lines');
   const spans = [...layer.querySelectorAll('span')].filter((s) => (s.textContent || '').trim().length > 3);
   const first = spans[0].getBoundingClientRect();
   const overlay = document.querySelector('.pdf-hl-layer .pdf-hl').getBoundingClientRect();
@@ -142,7 +142,7 @@ console.log('对齐:', JSON.stringify(aligned));
 
 // 双击选词 → 词卡
 const dbl = await page.evaluate(() => {
-  const layer = document.querySelector('.pdf-page .pdf-text');
+  const layer = document.querySelector('.pdf-page .pdf-lines');
   const span = [...layer.querySelectorAll('span')].find((s) => /Reader|reader/.test(s.textContent || ''));
   if (!span) return null;
   const range = document.createRange();
