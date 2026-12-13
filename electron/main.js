@@ -180,6 +180,30 @@ function createWindow() {
   });
 }
 
+// 之前那版把扫描件整本转成了正文：把这类文章改回「PDF 原版面、只显示文字」
+async function restoreConvertedArticles() {  let list = [];
+  try {
+    list = store.listArticles();
+  } catch {
+    return;
+  }
+  for (const meta of list) {
+    try {
+      const article = store.getArticle(meta.id);
+      if (!article || !article.pdfFile || article.kind === 'pdf' || article.pages) continue;
+      const file = path.join(pdfDir(), path.basename(article.pdfFile));
+      if (!fs.existsSync(file)) continue;
+      const parsed = await extractPdf(file, { fileName: article.title || '', allowEmpty: true });
+      store.updateArticle(article.id, {
+        kind: 'pdf',
+        pages: parsed.pages || 0,
+        paragraphs: parsed.paragraphs.length ? parsed.paragraphs : article.paragraphs,
+      });
+    } catch {
+      // 单篇修不回来不影响别的
+    }
+  }
+}
 // ------------------------------------------------------------------ IPC
 function registerIpc() {
   ipcMain.handle('app:info', () => ({
@@ -476,6 +500,9 @@ if (!gotLock) {
     Menu.setApplicationMenu(null);
     registerIpc();
     createWindow();
+    // 之前那版把扫描件「整本转成正文」了，这里把它改回「PDF 原版面（只显示文字）」：
+    // 还留着 PDF 文件、却已经没有页数的那种文章，重新抽一遍文字、页数归位。
+    restoreConvertedArticles();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

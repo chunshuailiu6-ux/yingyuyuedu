@@ -3345,51 +3345,7 @@ kbd {
 }
 
 /* 扫描件整本识别成正文时的进度条 */
-.pdf-convert {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  margin: 0 auto 18px;
-  width: min(720px, calc(100% - 48px));
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--paper) 94%, transparent);
-  border: 1px solid var(--line-2);
-  font-family: var(--font-ui);
-  font-size: 12px;
-  color: var(--ink-3);
-  backdrop-filter: blur(6px);
-}
 
-.pdf-convert.is-error {
-  color: var(--vermilion);
-}
-
-.pdf-convert-text {
-  margin-bottom: 8px;
-}
-
-.pdf-convert-track {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--line-2);
-  overflow: hidden;
-}
-
-.pdf-convert-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width 160ms ease;
-}
-
-.pdf-convert-hint {
-  margin-left: 6px;
-}
-
-/* 扫描件：不显示扫描图，把识别出来的文字直接当正文排（跟 PDF 文字一样是 .pdf-run） */
-.pdf-run-ocr {
-  color: var(--ink);
-}
 
 .pdf-ocr-badge {
   position: absolute;
