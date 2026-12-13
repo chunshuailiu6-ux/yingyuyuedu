@@ -15,7 +15,7 @@ await page.waitForTimeout(1200);
 await page.locator('.card').first().click();
 await page.waitForTimeout(4000);
 const info = await page.evaluate(() => {
-  const lines = [...document.querySelectorAll('.pdf-line')];
+  const lines = [...document.querySelectorAll('.pdf-run')];
   const picked = lines.filter((el) => /^(2020年|绝密|英语|（科目)/.test(el.textContent || ''));
   return picked.map((el) => {
     const cs = getComputedStyle(el);

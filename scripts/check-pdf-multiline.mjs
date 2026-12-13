@@ -28,7 +28,7 @@ await page.waitForTimeout(2800);
 
 // 跨三行选中
 await page.evaluate(() => {
-  const lines = [...document.querySelectorAll('.pdf-page .pdf-line')].slice(1, 4);
+  const lines = [...document.querySelectorAll('.pdf-page .pdf-run')].slice(1, 4);
   const range = document.createRange();
   range.setStart(lines[0].firstChild, 0);
   range.setEnd(lines[2].firstChild, Math.min(20, lines[2].textContent.length));
@@ -45,7 +45,7 @@ const info = await page.evaluate(() => {
     const r = el.getBoundingClientRect();
     return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
   });
-  const lineBoxes = [...document.querySelectorAll('.pdf-page .pdf-line')].slice(1, 4).map((el) => {
+  const lineBoxes = [...document.querySelectorAll('.pdf-page .pdf-run')].slice(1, 4).map((el) => {
     const r = el.getBoundingClientRect();
     return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
   });

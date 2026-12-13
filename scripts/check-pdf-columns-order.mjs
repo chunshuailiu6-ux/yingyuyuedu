@@ -26,7 +26,7 @@ await page.waitForSelector('.card', { timeout: 20000 });
 await page.locator('.card').first().click();
 await page.waitForTimeout(2600);
 
-const order = await page.evaluate(() => [...document.querySelectorAll('.pdf-line')].map((el) => {
+const order = await page.evaluate(() => [...document.querySelectorAll('.pdf-run')].map((el) => {
   const r = el.getBoundingClientRect();
   return `${Math.round(r.left)}| ${el.textContent.slice(0, 40)}`;
 }));
@@ -35,7 +35,7 @@ for (const row of order) console.log(' ', row);
 
 // 左栏跨三行选中
 const picked = await page.evaluate(() => {
-  const lines = [...document.querySelectorAll('.pdf-line')];
+  const lines = [...document.querySelectorAll('.pdf-run')];
   const pageRect = document.querySelector('.pdf-page').getBoundingClientRect();
   const leftCol = lines.filter((el) => el.getBoundingClientRect().left - pageRect.left < pageRect.width / 2);
   const range = document.createRange();

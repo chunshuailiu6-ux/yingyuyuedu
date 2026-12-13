@@ -25,7 +25,7 @@ const report = await page.evaluate(async () => {
     el.scrollIntoView({ block: 'center' });
     await new Promise((r) => setTimeout(r, 1200));
     const hls = [...el.querySelectorAll('.pdf-hl')];
-    const lines = [...el.querySelectorAll('.pdf-line')];
+    const lines = [...el.querySelectorAll('.pdf-run')];
     for (const hl of hls) {
       const h = hl.getBoundingClientRect();
       let best = null;

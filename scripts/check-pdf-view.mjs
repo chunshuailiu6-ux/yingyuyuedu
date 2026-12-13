@@ -54,7 +54,7 @@ const view = await page.evaluate(() => {
     canvases: canvases.length,
     firstCanvas: first ? `${first.width}x${first.height}` : null,
     inkPixels: ink,
-    textSpans: document.querySelectorAll('.pdf-line').length,
+    textSpans: document.querySelectorAll('.pdf-run').length,
     pageWidth: pages[0] ? Math.round(pages[0].getBoundingClientRect().width) : 0,
     subline: document.querySelector('.reader-sub')?.textContent?.replace(/\s+/g, ' ').trim(),
   };

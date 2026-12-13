@@ -53,7 +53,7 @@ console.log(
       }
       return {
         pages: document.querySelectorAll('.pdf-page').length,
-        spans: document.querySelectorAll('.pdf-line').length,
+        spans: document.querySelectorAll('.pdf-run').length,
         ink,
         width: Math.round((document.querySelector('.pdf-page') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width),
       };

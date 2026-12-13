@@ -25,7 +25,7 @@ await page.waitForSelector('.card', { timeout: 20000 });
 await page.locator('.card').first().click();
 await page.waitForTimeout(2600);
 const rows = await page.evaluate(() => {
-  return [...document.querySelectorAll('.pdf-page .pdf-line')].map((el) => {
+  return [...document.querySelectorAll('.pdf-page .pdf-run')].map((el) => {
     const m = el.style.transform.match(/scaleX\(([\d.]+)\)/);
     return {
       ratio: m ? Number(m[1]) : 1,

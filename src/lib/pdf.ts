@@ -85,11 +85,15 @@ function isCjkChar(ch: string | undefined): boolean {
   return Boolean(ch) && CJK.test(ch as string);
 }
 
+/** 中文字与中文字之间的空格：PDF 里多是加宽字距排的，收掉后靠字距补回来 */
+const CJK_GAP =
+  /([\u2E80-\u9FFF\u3000-\u303F\uF900-\uFAFF\uFF00-\uFFEF])[ \t]+(?=[\u2E80-\u9FFF\u3000-\u303F\uF900-\uFAFF\uFF00-\uFFEF])/g;
+
 /**
- * 把一页的文字按行归并。PDF 里的文字是一段段画的，直接照抄会出现一堆碎块，
- * 按基线聚成行、再按水平间距补空格，才是能排版的一行行字。
+ * 把一页的文字块读出来。PDF 里的文字是一次次「画一段字」落上去的，
+ * 这里一块就是一次，位置和宽度都按 PDF 给的。
  */
-export async function pageLines(page: PdfPage): Promise<PdfLine[]> {
+async function collectPieces(page: PdfPage): Promise<Piece[]> {
   const viewport = page.getViewport({ scale: 1 });
   const content = await page.getTextContent();
   const pieces: Piece[] = [];
@@ -117,6 +121,45 @@ export async function pageLines(page: PdfPage): Promise<PdfLine[]> {
       fontSize,
     });
   }
+  return pieces;
+}
+
+/**
+ * 一页的「文字块」：每块保留 PDF 给的原位置、原宽度，渲染时一块一块摆回原位。
+ * 不拼行、不做两端对齐 —— 卷子上的题号、选项、分栏都待在自己该在的地方，
+ * 也就不会出现把词距撑开一大截那种走样。字宽对不上时只对单块做很小的横向缩放。
+ */
+export async function pageRuns(page: PdfPage): Promise<PdfLine[]> {
+  const pieces = await collectPieces(page);
+  if (!pieces.length) return [];
+  const viewport = page.getViewport({ scale: 1 });
+  const runs: PdfLine[] = [];
+  for (const piece of pieces) {
+    const raw = piece.str;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    // 去掉首尾空格后，宽度按字符比例收一下（PDF 给的宽度是含空格的总宽）；
+    // 中文字之间的空格一并收掉，渲染时用字距补回原宽度，取词不会带碎空格
+    const cleaned = trimmed.replace(CJK_GAP, '$1');
+    const ratio = raw.length ? cleaned.length / raw.length : 1;
+    runs.push({
+      str: cleaned,
+      left: piece.left,
+      baseline: piece.baseline,
+      width: Math.max(1, piece.width * ratio),
+      fontSize: piece.fontSize,
+    });
+  }
+  return orderIntoColumns(runs, viewport.width);
+}
+
+/**
+ * 把一页的文字按行归并。PDF 里的文字是一段段画的，直接照抄会出现一堆碎块，
+ * 按基线聚成行、再按水平间距补空格，才是能排版的一行行字。
+ */
+export async function pageLines(page: PdfPage): Promise<PdfLine[]> {
+  const viewport = page.getViewport({ scale: 1 });
+  const pieces = await collectPieces(page);
 
   if (!pieces.length) return [];
 
@@ -196,22 +239,43 @@ export async function pageLines(page: PdfPage): Promise<PdfLine[]> {
 }
 
 /**
- * 把行按栏排好：先左栏到底，再右栏。
+ * 把文字块按栏排好：先左栏到底，再右栏。
  * 页面是绝对定位的，DOM 顺序不影响排版，但会影响「拖选一段」时拿到的文字——
  * 两栏的卷子上，左栏第 1 行到第 3 行中间夹着右栏的行，选中就会把右栏的字也算进去。
  */
-function orderIntoColumns(lines: PdfLine[], pageWidth: number): PdfLine[] {
+function orderIntoColumns<T extends { left: number; baseline: number; width: number; fontSize?: number }>(
+  items: T[],
+  pageWidth: number
+): T[] {
+  const lines = items;
   if (lines.length < 2) return lines;
 
-  const minLeft = Math.min(...lines.map((line) => line.left));
-  const maxRight = Math.max(...lines.map((line) => line.left + line.width));
+  // PDF 里同一行的基线常常差着零点几：先按容差归成行，再在行内从左往右排。
+  // 不这么做的话，「2020」被拆成的几块会有一块排到行尾，复制出来就是乱的。
+  const byBaseline = [...lines].sort((a, b) => a.baseline - b.baseline);
+  const rowOf = new Map<T, number>();
+  let rowIndex = -1;
+  let rowBaseline = Number.NaN;
+  for (const item of byBaseline) {
+    const tolerance = Math.max(1.2, (item.fontSize ?? 10) * 0.45);
+    if (!Number.isFinite(rowBaseline) || Math.abs(item.baseline - rowBaseline) > tolerance) {
+      rowIndex += 1;
+      rowBaseline = item.baseline;
+    }
+    rowOf.set(item, rowIndex);
+  }
+  const cmp = (a: T, b: T) => (rowOf.get(a) ?? 0) - (rowOf.get(b) ?? 0) || a.left - b.left;
+  const ordered = [...lines].sort(cmp);
+
+  const minLeft = Math.min(...ordered.map((line) => line.left));
+  const maxRight = Math.max(...ordered.map((line) => line.left + line.width));
   const span = maxRight - minLeft;
-  if (span < pageWidth * 0.3) return [...lines].sort((a, b) => a.baseline - b.baseline || a.left - b.left);
+  if (span < pageWidth * 0.3) return ordered;
 
   // 在 x 方向数一下每一条竖直带被多少行盖住，找最宽的那条「空白带」当栏缝
   const bins = 240;
   const cover = new Array(bins).fill(0);
-  for (const line of lines) {
+  for (const line of ordered) {
     const from = Math.max(0, Math.floor(((line.left - minLeft) / span) * bins));
     const to = Math.min(bins - 1, Math.ceil(((line.left + line.width - minLeft) / span) * bins) - 1);
     for (let i = from; i <= to; i += 1) cover[i] += 1;
@@ -233,19 +297,16 @@ function orderIntoColumns(lines: PdfLine[], pageWidth: number): PdfLine[] {
   }
   // 栏缝至少要有页面宽度的 6%，否则就当单栏处理
   const gutterWidth = (bestLength / bins) * span;
-  if (bestStart < 0 || gutterWidth < pageWidth * 0.06) {
-    return [...lines].sort((a, b) => a.baseline - b.baseline || a.left - b.left);
-  }
+  if (bestStart < 0 || gutterWidth < pageWidth * 0.06) return ordered;
   const split = minLeft + ((bestStart + bestLength / 2) / bins) * span;
-  const left: PdfLine[] = [];
-  const right: PdfLine[] = [];
-  for (const line of lines) {
+  const left: T[] = [];
+  const right: T[] = [];
+  for (const line of ordered) {
     const crosses = line.left < split && line.left + line.width > split;
     if (crosses || line.left + line.width / 2 <= split) left.push(line);
     else right.push(line);
   }
-  const byBaseline = (a: PdfLine, b: PdfLine) => a.baseline - b.baseline || a.left - b.left;
-  return [...left.sort(byBaseline), ...right.sort(byBaseline)];
+  return [...left.sort(cmp), ...right.sort(cmp)];
 }
 
 /** 这一页有没有图片（有的话位图底子要留着，图不能丢） */
@@ -377,5 +438,5 @@ export function baselineOffset(fontSize: number, fontFamily: string): number {
 
 // 调试用：探针里能直接摸到解析函数（打包后也不影响功能）
 if (typeof window !== 'undefined') {
-  (window as unknown as Record<string, unknown>).__marginPdf = { openPdf, pageLines, pageSize };
+  (window as unknown as Record<string, unknown>).__marginPdf = { openPdf, pageLines, pageRuns, pageSize };
 }

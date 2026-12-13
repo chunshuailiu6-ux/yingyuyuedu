@@ -42,7 +42,7 @@ await page.waitForTimeout(3000);
 
 const view = await page.evaluate(() => {
   const pages = [...document.querySelectorAll('.pdf-page')];
-  const lines = [...document.querySelectorAll('.pdf-line')];
+  const lines = [...document.querySelectorAll('.pdf-run')];
   const canvases = document.querySelectorAll('.pdf-page canvas').length;
   const first = lines[0];
   const style = first ? getComputedStyle(first) : null;
@@ -62,7 +62,7 @@ console.log('视图:', JSON.stringify(view));
 
 // 行的位置是否跟 PDF 一致：同一页里行间距应当均匀
 const grid = await page.evaluate(() => {
-  const lines = [...document.querySelectorAll('.pdf-page .pdf-line')]
+  const lines = [...document.querySelectorAll('.pdf-page .pdf-run')]
     .map((el) => el.getBoundingClientRect())
     .sort((a, b) => a.top - b.top);
   const gaps = [];
@@ -73,7 +73,7 @@ console.log('行:', JSON.stringify(grid));
 
 // 选中一行：选区矩形应当和文字框重合（没有偏移 = 没有重影）
 const sel = await page.evaluate(() => {
-  const line = document.querySelector('.pdf-page .pdf-line');
+  const line = document.querySelector('.pdf-page .pdf-run');
   const range = document.createRange();
   range.selectNodeContents(line);
   const sel = window.getSelection();
@@ -98,7 +98,7 @@ console.log(
   '高亮:',
   JSON.stringify(
     await page.evaluate(() => {
-      const line = document.querySelector('.pdf-page .pdf-line').getBoundingClientRect();
+      const line = document.querySelector('.pdf-page .pdf-run').getBoundingClientRect();
       const hl = document.querySelector('.pdf-hl-layer .pdf-hl').getBoundingClientRect();
       return {
         count: document.querySelectorAll('.pdf-hl-layer .pdf-hl').length,
@@ -129,13 +129,13 @@ console.log(
   '放大后:',
   JSON.stringify(
     await page.evaluate(() => {
-      const line = document.querySelector('.pdf-page .pdf-line').getBoundingClientRect();
+      const line = document.querySelector('.pdf-page .pdf-run').getBoundingClientRect();
       const hl = document.querySelector('.pdf-hl-layer .pdf-hl').getBoundingClientRect();
       return {
         pageWidth: Math.round(document.querySelector('.pdf-page').getBoundingClientRect().width),
         dx: Math.round(hl.left - line.left),
         dw: Math.round(hl.width - line.width),
-        lines: document.querySelectorAll('.pdf-line').length,
+        lines: document.querySelectorAll('.pdf-run').length,
       };
     })
   )
@@ -145,6 +145,6 @@ await page.reload();
 await page.waitForSelector('.card', { timeout: 20000 });
 await page.locator('.card').first().click();
 await page.waitForTimeout(2500);
-console.log('重载后:', JSON.stringify(await page.evaluate(() => ({ lines: document.querySelectorAll('.pdf-line').length, hls: document.querySelectorAll('.pdf-hl').length }))));
+console.log('重载后:', JSON.stringify(await page.evaluate(() => ({ lines: document.querySelectorAll('.pdf-run').length, hls: document.querySelectorAll('.pdf-hl').length }))));
 await page.screenshot({ path: 'shots/70-pdf-text-mode.png', timeout: 30000 });
 await app.close();

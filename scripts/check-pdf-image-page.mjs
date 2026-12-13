@@ -41,7 +41,7 @@ await page.waitForTimeout(3500);
 const info = await page.evaluate(() => {
   const pageEl = document.querySelector('.pdf-page');
   const canvas = pageEl?.querySelector('canvas');
-  const lines = [...(pageEl?.querySelectorAll('.pdf-line') || [])];
+  const lines = [...(pageEl?.querySelectorAll('.pdf-run') || [])];
   let inkTop = 0;
   let inkMiddle = 0;
   if (canvas) {
@@ -68,7 +68,7 @@ console.log('图文页:', JSON.stringify(info));
 
 // 选中文字区第一行，看是否选中到真文字
 const sel = await page.evaluate(() => {
-  const line = document.querySelector('.pdf-page .pdf-line');
+  const line = document.querySelector('.pdf-page .pdf-run');
   const range = document.createRange();
   range.selectNodeContents(line);
   const s = window.getSelection();

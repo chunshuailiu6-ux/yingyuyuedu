@@ -73,7 +73,7 @@ const measure = () =>
       overlayW: Math.round(overlay.width),
       spanW: Math.round(span.width),
       pageWidth: Math.round(document.querySelector('.pdf-page').getBoundingClientRect().width),
-      spans: document.querySelectorAll('.pdf-line').length,
+      spans: document.querySelectorAll('.pdf-run').length,
     };
   });
 

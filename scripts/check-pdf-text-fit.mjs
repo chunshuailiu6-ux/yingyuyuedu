@@ -42,7 +42,7 @@ for (let i = 0; i < cards; i += 1) {
   await page.waitForTimeout(2600);
   const info = await page.evaluate(() => {
     const pageEl = document.querySelector('.pdf-page');
-    const lines = [...document.querySelectorAll('.pdf-page .pdf-line')];
+    const lines = [...document.querySelectorAll('.pdf-page .pdf-run')];
     const pageRect = pageEl?.getBoundingClientRect();
     let maxRight = 0;
     let ratioMin = 1;

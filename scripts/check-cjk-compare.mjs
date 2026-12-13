@@ -20,7 +20,7 @@ await page.waitForTimeout(1200);
 await page.locator('.card').first().click();
 await page.waitForTimeout(4000);
 const info = await page.evaluate(() => {
-  const lines = [...document.querySelectorAll('.pdf-line')].map((el) => el.textContent);
+  const lines = [...document.querySelectorAll('.pdf-run')].map((el) => el.textContent);
   return {
     total: lines.length,
     withSpaceBetweenCjk: lines.filter((t) => /[\u4e00-\u9fff] [\u4e00-\u9fff]/.test(t)).length,

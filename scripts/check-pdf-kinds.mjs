@@ -55,7 +55,7 @@ for (let i = 0; i < cards; i += 1) {
     return {
       title: document.querySelector('.reader-title')?.textContent?.slice(0, 20),
       pages: rounds.length,
-      spans: document.querySelectorAll('.pdf-line').length,
+      spans: document.querySelectorAll('.pdf-run').length,
       ink,
       width: rounds[0] ? Math.round(rounds[0].getBoundingClientRect().width) : 0,
     };

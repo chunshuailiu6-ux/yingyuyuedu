@@ -18,11 +18,11 @@ await page.waitForTimeout(1500);
 await page.locator('.card').first().click();
 await page.waitForTimeout(6000);
 const info = await page.evaluate(() => ({
-  lines: document.querySelectorAll('.pdf-line').length,
+  lines: document.querySelectorAll('.pdf-run').length,
   ocrWords: document.querySelectorAll('.pdf-ocr-word').length,
   ocrBadges: [...document.querySelectorAll('.pdf-ocr-badge')].map((b) => b.textContent),
   canvases: document.querySelectorAll('.pdf-page canvas').length,
-  firstText: document.querySelector('.pdf-line')?.textContent?.slice(0, 30) || null,
+  firstText: document.querySelector('.pdf-run')?.textContent?.slice(0, 30) || null,
 }));
 console.log('试卷页:', JSON.stringify(info));
 await app.close();

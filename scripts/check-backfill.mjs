@@ -21,7 +21,7 @@ const after = await page.evaluate(async () => {
   const list = await window.margin.articles.list();
   return list.filter((a) => a.kind === 'pdf').map((a) => ({ title: a.title.slice(0, 14), words: a.wordCount }));
 });
-const lines = await page.evaluate(() => document.querySelectorAll('.pdf-line').length);
+const lines = await page.evaluate(() => document.querySelectorAll('.pdf-run').length);
 console.log('补前:', JSON.stringify(before));
 console.log('补后:', JSON.stringify(after), '行', lines);
 await app.close();

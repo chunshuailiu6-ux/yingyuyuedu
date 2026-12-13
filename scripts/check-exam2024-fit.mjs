@@ -18,7 +18,7 @@ const info = await page.evaluate(() => {
   const out = [];
   for (const el of [...document.querySelectorAll('.pdf-page')].slice(0, 3)) {
     const pageRect = el.getBoundingClientRect();
-    const lines = [...el.querySelectorAll('.pdf-line')];
+    const lines = [...el.querySelectorAll('.pdf-run')];
     let overflow = 0;
     let maxRight = 0;
     for (const line of lines) {

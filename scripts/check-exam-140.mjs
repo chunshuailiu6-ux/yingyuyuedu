@@ -20,7 +20,7 @@ await page.waitForTimeout(4000);
 
 const info = await page.evaluate(() => {
   const pages = [...document.querySelectorAll('.pdf-page')];
-  const linesPage0 = [...(pages[0]?.querySelectorAll('.pdf-line') || [])];
+  const linesPage0 = [...(pages[0]?.querySelectorAll('.pdf-run') || [])];
   const texts = linesPage0.map((el) => el.textContent);
   const blanks = texts.join(' ').match(/\b(1|2|3|4|5)[.、)]/g) || [];
   const hls = [...document.querySelectorAll('.pdf-hl-layer .pdf-hl')];

@@ -30,7 +30,7 @@ await page.waitForTimeout(2800);
 const readTop = () => page.evaluate(() => {
   const scroll = document.querySelector('.pdf-scroll');
   const host = scroll.getBoundingClientRect();
-  const lines = [...document.querySelectorAll('.pdf-line')];
+  const lines = [...document.querySelectorAll('.pdf-run')];
   const first = lines
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
     .filter(({ r }) => r.bottom > host.top)
@@ -58,7 +58,7 @@ console.log('翻译前:', JSON.stringify(before));
 // 选中一段文字
 await page.evaluate(() => {
   const host = document.querySelector('.pdf-scroll').getBoundingClientRect();
-  const line = [...document.querySelectorAll('.pdf-line')].find((el) => {
+  const line = [...document.querySelectorAll('.pdf-run')].find((el) => {
     const r = el.getBoundingClientRect();
     return r.top > host.top + 80 && r.top < host.top + 200;
   });

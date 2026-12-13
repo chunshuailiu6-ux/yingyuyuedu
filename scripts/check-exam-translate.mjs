@@ -24,7 +24,7 @@ await page.waitForTimeout(1400);
 const pick = () => page.evaluate(() => {
   const scroll = document.querySelector('.pdf-scroll');
   const host = scroll.getBoundingClientRect();
-  const first = [...document.querySelectorAll('.pdf-line')]
+  const first = [...document.querySelectorAll('.pdf-run')]
     .map((el) => ({ el, r: el.getBoundingClientRect() }))
     .filter(({ r }) => r.bottom > host.top + 60 && r.top < host.top + 260)
     .sort((a, b) => a.r.top - b.r.top)[0];
@@ -35,7 +35,7 @@ const before = await pick();
 await page.evaluate(() => {
   const scroll = document.querySelector('.pdf-scroll');
   const host = scroll.getBoundingClientRect();
-  const line = [...document.querySelectorAll('.pdf-line')].find((el) => {
+  const line = [...document.querySelectorAll('.pdf-run')].find((el) => {
     const r = el.getBoundingClientRect();
     return r.top > host.top + 100 && r.top < host.top + 220;
   });

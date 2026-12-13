@@ -19,7 +19,7 @@ await page.locator('.card', { hasText: '2024' }).first().click();
 await page.waitForTimeout(8000);
 const exam = await page.evaluate(() => {
   const el = document.querySelector('.pdf-page');
-  const line = el.querySelector('.pdf-line');
+  const line = el.querySelector('.pdf-run');
   const range = document.createRange();
   const lineText = line.textContent;
   range.setStart(line.firstChild, 0);
@@ -30,7 +30,7 @@ const exam = await page.evaluate(() => {
   const box = range.getBoundingClientRect();
   const rects = [...el.querySelectorAll('.pdf-hl, .pdf-lines')];
   return {
-    lines: el.querySelectorAll('.pdf-line').length,
+    lines: el.querySelectorAll('.pdf-run').length,
     ocr: el.querySelectorAll('.pdf-ocr-word').length,
     text: (el.querySelector('.pdf-lines')?.textContent || '').slice(0, 40),
     selected: sel.toString(),

@@ -3220,7 +3220,7 @@ kbd {
   overflow: hidden;
 }
 
-/* 位图底子（扫描件、带插图的页面）：只负责图和表格线，文字由 .pdf-line 画 */
+/* 位图底子（扫描件、带插图的页面）：只负责图和表格线，文字由 .pdf-run 画 */
 .pdf-canvas {
   position: absolute;
   inset: 0;
@@ -3240,7 +3240,7 @@ kbd {
   color: var(--ink);
 }
 
-.pdf-line {
+.pdf-run {
   position: absolute;
   white-space: pre;
   line-height: 1;

@@ -17,7 +17,7 @@ await page.locator('.card').first().click();
 await page.waitForTimeout(4000);
 
 const info = await page.evaluate(() => {
-  const lines = [...document.querySelectorAll('.pdf-line')];
+  const lines = [...document.querySelectorAll('.pdf-run')];
   const cjk = lines.filter((el) => /[\u4e00-\u9fff]/.test(el.textContent || ''));
   const sample = cjk.slice(0, 6).map((el) => {
     const cs = getComputedStyle(el);

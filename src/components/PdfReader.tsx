@@ -14,7 +14,7 @@ import {
   baselineOffset,
   openPdf,
   pageHasImages,
-  pageLines,
+  pageRuns,
   pageSize,
   renderPageCanvas,
   renderPageForOcr,
@@ -115,6 +115,23 @@ function contextAround(text: string, start: number, end: number): string {
   const from = Math.max(0, start - 60);
   const to = Math.min(text.length, end + 60);
   return text.slice(from, to).replace(/\s+/g, ' ').trim();
+}
+
+const CJK_CHAR = /[\u2E80-\u9FFF\u3000-\u303F\uF900-\uFAFF\uFF00-\uFFEF]/;
+
+/**
+ * 两块文字之间该不该补一个空格（只影响选中复制，不影响摆放）：
+ * 同一行里隔得远就补；换行处英文之间补、中文之间不补。
+ */
+function sepAfter(runs: PdfLine[], index: number): boolean {
+  const run = runs[index];
+  const next = runs[index + 1];
+  if (!run || !next) return false;
+  if (CJK_CHAR.test(run.str.slice(-1)) || CJK_CHAR.test(next.str.slice(0, 1))) return false;
+  const tolerance = Math.min(run.fontSize, next.fontSize) * 0.5;
+  if (Math.abs(next.baseline - run.baseline) > tolerance) return true;
+  const gap = next.left - (run.left + run.width);
+  return gap > Math.min(run.fontSize, next.fontSize) * 0.12;
 }
 
 export function PdfReader({
@@ -292,7 +309,7 @@ export function PdfReader({
       try {
         let lines = linesCache.current.get(entry.index);
         if (!lines) {
-          lines = await pageLines(entry.page);
+          lines = await pageRuns(entry.page);
           linesCache.current.set(entry.index, lines);
         }
         let images = imageCache.current.get(entry.index);
@@ -352,39 +369,38 @@ export function PdfReader({
     return () => io.disconnect();
   }, [pages, scale, loadPage]);
 
-  // 让每行横向贴合 PDF 原来的宽度。字体的字宽跟 PDF 不一样：
-  // 有空格的英文行把差额摊到词间距（PDF 本来也两端对齐），
-  // 中文行按字数摊成字距（PDF 里常常是加宽字距排的），都不去拉伸字形。
+  // 每一块文字都摆回 PDF 给的位置，横向也贴回 PDF 给的原宽度：
+  // 位置是准的，宽度差多少就只把这一块横向缩一点点（字形略宽略窄，看不出走样），
+  // 这样块与块之间不会出现被撑开的缝，整页跟原 PDF 的版面一一对上。
   useLayoutEffect(() => {
     const root = scrollRef.current;
     if (!root) return;
-    root.querySelectorAll<HTMLElement>('.pdf-line').forEach((span) => {
+    for (const span of Array.from(root.querySelectorAll<HTMLElement>('.pdf-run'))) {
       span.style.transform = '';
       span.style.wordSpacing = '';
       span.style.letterSpacing = '';
       const target = Number(span.dataset.w || 0);
+      if (!(target > 1)) continue;
       const natural = span.getBoundingClientRect().width;
-      if (!(target > 1) || !(natural > 1)) return;
-      const extra = target - natural;
-      if (Math.abs(extra) < 1) return;
-      const fontSize = parseFloat(span.style.fontSize) || 16;
-      const text = span.textContent || '';
-      const spaces = text.match(/ /g)?.length ?? 0;
-      if (spaces > 0) {
-        if (Math.abs(extra) <= fontSize * 0.55 * spaces) span.style.wordSpacing = `${extra / spaces}px`;
-        return;
-      }
-      const chars = [...text].length;
-      if (chars > 3 && Math.abs(extra) <= fontSize * 0.4 * (chars - 1)) {
-        span.style.letterSpacing = `${extra / (chars - 1)}px`;
-        return;
-      }
-      // 剩下的短行只做很小的拉伸，拉多了字形会难看
+      if (!(natural > 1)) continue;
       const ratio = target / natural;
-      if (Math.abs(ratio - 1) > 0.004 && Math.abs(ratio - 1) <= 0.1) {
-        span.style.transform = `scaleX(${ratio})`;
+      if (Math.abs(ratio - 1) < 0.006) continue;
+      const text = span.textContent || '';
+      const chars = [...text];
+      const cjkCount = chars.filter((ch) => CJK_CHAR.test(ch)).length;
+      const latinCount = chars.length - cjkCount;
+      const fontSize = parseFloat(span.style.fontSize) || 16;
+      // 纯中文块（含加宽字距的标题）：摊成字距，字形不变形，也不会挤到邻居身上
+      if (cjkCount >= 2 && latinCount === 0) {
+        const perChar = (target - natural) / chars.length;
+        if (Math.abs(perChar) <= fontSize * 0.6) {
+          span.style.letterSpacing = `${perChar}px`;
+          continue;
+        }
       }
-    });
+      const clamped = Math.max(0.72, Math.min(1.3, ratio));
+      span.style.transform = `scaleX(${clamped})`;
+    }
   }, [content, scale]);
 
   // Ctrl + 滚轮缩放
@@ -791,7 +807,7 @@ export function PdfReader({
                     return (
                       <Fragment key={`${entry.index}-${i}`}>
                         <span
-                          className="pdf-line"
+                          className="pdf-run"
                           data-w={Math.round(line.width * scale)}
                           style={{
                             left: line.left * scale,
@@ -801,10 +817,13 @@ export function PdfReader({
                         >
                           {line.str}
                         </span>
-                        {/* 行间的分隔：零宽、不可见，只为让跨行选中带上空格 */}
-                        <span className="pdf-gap" aria-hidden="true">
-                          {'\u00A0'}
-                        </span>
+                        {/* 块与块之间补一个不可见的分隔：只有真该有空格的地方才补，
+                            中文与中文之间不补，选中复制出来才不会变成「绝 密 ★ 启 用 前」 */}
+                        {sepAfter(lines, i) ? (
+                          <span className="pdf-gap" aria-hidden="true">
+                            {'\u00A0'}
+                          </span>
+                        ) : null}
                       </Fragment>
                     );
                   })}
