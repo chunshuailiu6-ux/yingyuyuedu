@@ -1797,11 +1797,17 @@ textarea {
 }
 
 /* ============================================================ inspector */
+/* 面板浮在右侧、藏在顶栏下面：不挤占宽度，页面和顶栏按钮都一个像素不动 */
 .inspector {
+  position: absolute;
+  top: 46px;
+  right: 0;
+  bottom: 0;
   width: 382px;
-  flex: 0 0 382px;
+  z-index: 24;
   border-left: 1px solid var(--line-2);
   background: var(--paper);
+  box-shadow: -22px 0 44px -30px rgba(30, 26, 20, 0.45);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2970,6 +2976,7 @@ kbd {
   display: flex;
   flex: 1;
   min-height: 0;
+  position: relative;
 }
 
 .hl {

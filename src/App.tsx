@@ -575,7 +575,7 @@ export default function App() {
           )}
 
           {isReader && current && (
-            <div className="reader-wrap">
+            <div className={inspectorOpen ? 'reader-wrap has-inspector' : 'reader-wrap'}>
               {current.kind === 'pdf' ? (
                 <PdfReader
                   article={current}
