@@ -32,10 +32,10 @@ await page.locator('.card').first().click();
 
 const badge = await page.waitForSelector('.pdf-ocr-badge', { timeout: 15000 }).then((el) => el.textContent()).catch(() => null);
 console.log('状态条:', JSON.stringify(badge));
-await page.waitForSelector('.pdf-ocr', { timeout: 90000 });
+await page.waitForSelector('.pdf-run-ocr', { timeout: 90000 });
 const info = await page.evaluate(() => {
-  const layer = document.querySelector('.pdf-ocr');
-  const words = [...layer.querySelectorAll('.pdf-ocr-word')];
+  const layer = document.querySelector('.pdf-run-ocr');
+  const words = [...layer.querySelectorAll('.pdf-run-ocr')];
   const first = words[0];
   const r = first.getBoundingClientRect();
   return {

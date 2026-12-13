@@ -134,6 +134,81 @@ function sepAfter(runs: PdfLine[], index: number): boolean {
   return gap > Math.min(run.fontSize, next.fontSize) * 0.12;
 }
 
+/** 扫描件没有文字层：把 OCR 出来的词按原位置摆成一行行文字，页面上只显示这些字 */
+function ocrRuns(words: OcrWord[], unit: number): PdfLine[] {
+  if (!words.length || !(unit > 0)) return [];
+  const boxes = words
+    .map((word) => ({
+      str: (word.text || '').trim(),
+      left: word.x0 * unit,
+      right: word.x1 * unit,
+      top: word.y0 * unit,
+      bottom: word.y1 * unit,
+    }))
+    .filter((box) => box.str && box.right - box.left > 0.5 && box.bottom - box.top > 0.5);
+  if (!boxes.length) return [];
+
+  // 先按竖直中线归行：同一行里词框高低不齐，差半行以内都算一行
+  const sorted = [...boxes].sort((a, b) => (a.top + a.bottom) / 2 - (b.top + b.bottom) / 2);
+  const rows: (typeof boxes)[] = [];
+  let rowCenter = Number.NaN;
+  for (const box of sorted) {
+    const center = (box.top + box.bottom) / 2;
+    const height = box.bottom - box.top;
+    const last = rows[rows.length - 1];
+    const lastHeight = last ? last[0].bottom - last[0].top : height;
+    if (!last || Math.abs(center - rowCenter) > Math.max(height, lastHeight) * 0.6) {
+      rows.push([box]);
+      rowCenter = center;
+    } else {
+      last.push(box);
+    }
+  }
+
+  const runs: PdfLine[] = [];
+  for (const row of rows) {
+    row.sort((a, b) => a.left - b.left);
+    const heights = row.map((box) => box.bottom - box.top).sort((a, b) => a - b);
+    const bottoms = row.map((box) => box.bottom).sort((a, b) => a - b);
+    // 中文的字框是「一个字一格」，字号直接从格宽来（中文字正好一个字一个 em）；
+    // 英文的字框量的是词宽，字号只能按框高估。一行统一字号，字才不会一跳一跳。
+    const perChar = row
+      .filter((box) => [...box.str].every((ch) => CJK_CHAR.test(ch)))
+      .map((box) => (box.right - box.left) / Math.max(1, [...box.str].length))
+      .sort((a, b) => a - b);
+    const cjkShare = perChar.length / row.length;
+    const fontSize =
+      cjkShare >= 0.7 && perChar.length
+        ? Math.max(1, perChar[Math.floor(perChar.length / 2)] * 1.02)
+        : Math.max(1, heights[Math.floor(heights.length / 2)] * 0.96);
+    const baseline = bottoms[Math.floor(bottoms.length / 2)] - fontSize * 0.15;
+    // 中文常是一个字一个词框，挨着的字合并成一块（「完形填空」不该是四块），
+    // 这样字距是整块摊，不会一个一个字被拉宽压到邻居身上
+    const merged: { str: string; left: number; right: number }[] = [];
+    for (const box of row) {
+      const prev = merged[merged.length - 1];
+      const bothCjk = prev && CJK_CHAR.test(prev.str.slice(-1)) && CJK_CHAR.test(box.str.slice(0, 1));
+      const close = prev && box.left - prev.right < (box.bottom - box.top) * 0.32;
+      if (prev && bothCjk && close) {
+        prev.str += box.str;
+        prev.right = Math.max(prev.right, box.right);
+      } else {
+        merged.push({ str: box.str, left: box.left, right: box.right });
+      }
+    }
+    for (const run of merged) {
+      runs.push({
+        str: run.str,
+        left: run.left,
+        baseline,
+        width: Math.max(1, run.right - run.left),
+        fontSize,
+      });
+    }
+  }
+  return runs;
+}
+
 export function PdfReader({
   article,
   settings,
@@ -244,8 +319,21 @@ export function PdfReader({
   }, [pages, width, zoom]);
 
   // -------------------------------------------------------------- 扫描件 OCR
-  // 没有文字层的页：把这一页按 2000 像素宽重画一次，交给主进程离线识别，
-  // 回来的词框铺成一层透明的真文字，于是扫描件也能选中、查词、朗读、加高亮。
+  // 没有文字层的页：把这一页按 2000 像素宽重画一次，交给主进程离线识别。
+  // 识别出来的词直接当正文显示（不显示扫描图），所以扫描件也能选中、查词、朗读、加高亮。
+  // 一个字都没认出来（或者识别失败）才退回显示扫描图，免得整页空白。
+  const showScanImage = useCallback(async (entry: PageEntry) => {
+    try {
+      const rendered = await renderPageCanvas(entry.page, scaleRef.current, []);
+      setContent((prev) => ({
+        ...prev,
+        [entry.index]: { lines: prev[entry.index]?.lines || [], canvas: rendered.canvas, canvasScale: scaleRef.current },
+      }));
+    } catch {
+      // 位图也画不出来就留着空白页
+    }
+  }, []);
+
   const runOcr = useCallback(
     async (entry: PageEntry) => {
       if (ocrRef.current.has(entry.index)) return;
@@ -268,25 +356,28 @@ export function PdfReader({
           lang: settings.ocrLang || 'eng',
         });
         if (result.error) throw new Error(result.error);
+        const words = result.words || [];
         setOcr((prev) => ({
           ...prev,
           [entry.index]: {
             status: 'done',
-            words: result.words || [],
+            words,
             width: result.width || shot.width,
             height: result.height || shot.height,
           },
         }));
+        if (!words.length) void showScanImage(entry);
       } catch (err) {
         setOcr((prev) => ({
           ...prev,
           [entry.index]: { status: 'error', words: [], width: 0, height: 0, error: (err as Error).message },
         }));
+        void showScanImage(entry);
       } finally {
         ocrRef.current.delete(entry.index);
       }
     },
-    [article.id, settings.ocrLang, settings.ocrWidth]
+    [article.id, settings.ocrLang, settings.ocrWidth, showScanImage]
   );
 
   // 换识别语言：丢掉这一轮的识别结果，可见页重新识一遍（主进程的缓存按语言分开存）
@@ -318,8 +409,9 @@ export function PdfReader({
           imageCache.current.set(entry.index, images);
         }
         let canvas: HTMLCanvasElement | undefined;
-        if (!lines.length || images) {
-          const rendered = await renderPageCanvas(entry.page, scale, images ? lines : []);
+        // 扫描件（没有文字层）不画扫描图：等识别出文字，直接把文字当正文显示
+        if (lines.length && images) {
+          const rendered = await renderPageCanvas(entry.page, scale, lines);
           canvas = rendered.canvas;
         }
         doneRef.current.add(key);
@@ -349,6 +441,16 @@ export function PdfReader({
     loadingRef.current.clear();
     doneRef.current.clear();
   }, [scale]);
+
+  // 扫描件识别结果的指纹：识别完一页就变一次，用来触发下面的重贴
+  const ocrSignature = useMemo(
+    () =>
+      Object.entries(ocr)
+        .map(([page, state]) => `${page}:${state.status}:${state.words.length}`)
+        .sort()
+        .join('|'),
+    [ocr]
+  );
 
   useEffect(() => {
     if (!pages.length || !scale) return;
@@ -401,7 +503,8 @@ export function PdfReader({
       const clamped = Math.max(0.72, Math.min(1.3, ratio));
       span.style.transform = `scaleX(${clamped})`;
     }
-  }, [content, scale]);
+    // 扫描件的文字是识别完才来的，识别结果变了也要重贴一次
+  }, [content, scale, ocrSignature]);
 
   // Ctrl + 滚轮缩放
   useEffect(() => {
@@ -481,8 +584,8 @@ export function PdfReader({
     const rects: HlRect[] = [];
     let anchorRect: DOMRect | null = null;
     // 扫描件上每个词是一个固定框，直接用这些框拼出高亮（按行合并成整条），
-    // 比浏览器给的碎矩形干净，也更贴合扫描出来的字
-    const ocrWords = Array.from(pageEl.querySelectorAll<HTMLElement>('.pdf-ocr-word'));
+    // 比浏览器给的碎矩形干净，也更贴合识别出来的字
+    const ocrWords = Array.from(pageEl.querySelectorAll<HTMLElement>('.pdf-run-ocr'));
     if (ocrWords.length) {
       const boxes = ocrWords
         .filter((el) => {
@@ -537,10 +640,7 @@ export function PdfReader({
       setToolbar(null);
       return;
     }
-    const full =
-      pageEl.querySelector<HTMLElement>('.pdf-lines')?.textContent ||
-      pageEl.querySelector<HTMLElement>('.pdf-ocr')?.textContent ||
-      '';
+    const full = pageEl.querySelector<HTMLElement>('.pdf-lines')?.textContent || '';
     const at = full.indexOf(text);
     setToolbar({
       anchor: anchorFromRect(anchorRect),
@@ -559,10 +659,7 @@ export function PdfReader({
     const rect = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
     if (!term || term.length > 40 || !rect) return;
     const pageEl = pageOfNode(selection?.anchorNode || null);
-    const full =
-      pageEl?.querySelector<HTMLElement>('.pdf-lines')?.textContent ||
-      pageEl?.querySelector<HTMLElement>('.pdf-ocr')?.textContent ||
-      '';
+    const full = pageEl?.querySelector<HTMLElement>('.pdf-lines')?.textContent || '';
     const at = full.indexOf(term);
     setWordCard({
       anchor: anchorFromRect(rect),
@@ -656,42 +753,10 @@ export function PdfReader({
   const progress = article.progress || 0;
 
   /**
-   * 扫描件的那一层：按 OCR 的词框铺一层看不见的「真文字」压在扫描图上。
-   * 字是透明的，看到的是原扫描件；但选中框、查词、朗读、高亮都作用在这层文字上，
-   * 所以框和扫描出来的字是同一个位置，不会像以前那样错开。
+   * 扫描件那一页的文字：OCR 出来的词按原位置摆成行。
+   * 页面上只显示这些字（不显示扫描图），选中框、查词、朗读、高亮都作用在真文字上。
    */
-  const renderOcrLayer = (entry: PageEntry, pageWidthPx: number) => {
-    const state = ocr[entry.index];
-    if (!state) return null;
-    if (state.status === 'running') {
-      return <div className="pdf-ocr-badge">正在识别这一页的文字…</div>;
-    }
-    if (state.status === 'error') {
-      return <div className="pdf-ocr-badge is-error">识别失败：{state.error}</div>;
-    }
-    if (!state.words.length || !(state.width > 0)) return null;
-    const k = pageWidthPx / state.width;
-    return (
-      <div className="pdf-ocr" data-ocr={state.words.length}>
-        {state.words.map((word, i) => {
-          const left = word.x0 * k;
-          const top = word.y0 * k;
-          const boxW = Math.max(1, (word.x1 - word.x0) * k);
-          const boxH = Math.max(1, (word.y1 - word.y0) * k);
-          return (
-            <span
-              key={`${entry.index}-ocr-${i}`}
-              className="pdf-ocr-word"
-              style={{ left, top, width: boxW, height: boxH, fontSize: boxH * 0.92 }}
-            >
-              {word.text}
-              {' '}
-            </span>
-          );
-        })}
-      </div>
-    );
-  };
+  const ocrState = (entry: PageEntry) => ocr[entry.index];
 
   return (
     <div className="reader pdf-reader" ref={rootRef} data-zoom={zoom} data-scale={scale || 0} data-width={width}>
@@ -767,6 +832,14 @@ export function PdfReader({
             const pageHeight = entry.height * scale;
             const state = content[entry.index];
             const lines = state?.lines || [];
+            const scanned = ocr[entry.index];
+            // 扫描件：识别出来的词当正文；一个词都没有时下面会退回位图
+            const textLines = lines.length
+              ? lines
+              : scanned?.status === 'done' && scanned.width > 0
+                ? ocrRuns(scanned.words, entry.width / scanned.width)
+                : [];
+            const isOcrText = !lines.length && textLines.length > 0;
             const marks = highlightsByPage.get(entry.index) || [];
             return (
               <div
@@ -801,13 +874,13 @@ export function PdfReader({
                   )}
                 </div>
                 <div className="pdf-lines">
-                  {lines.map((line, i) => {
+                  {textLines.map((line, i) => {
                     const fontSize = line.fontSize * scale;
                     const top = line.baseline * scale - baselineOffset(fontSize, PDF_FONT);
                     return (
                       <Fragment key={`${entry.index}-${i}`}>
                         <span
-                          className="pdf-run"
+                          className={`pdf-run${isOcrText ? ' pdf-run-ocr' : ''}`}
                           data-w={Math.round(line.width * scale)}
                           style={{
                             left: line.left * scale,
@@ -819,7 +892,7 @@ export function PdfReader({
                         </span>
                         {/* 块与块之间补一个不可见的分隔：只有真该有空格的地方才补，
                             中文与中文之间不补，选中复制出来才不会变成「绝 密 ★ 启 用 前」 */}
-                        {sepAfter(lines, i) ? (
+                        {sepAfter(textLines, i) ? (
                           <span className="pdf-gap" aria-hidden="true">
                             {'\u00A0'}
                           </span>
@@ -828,7 +901,12 @@ export function PdfReader({
                     );
                   })}
                 </div>
-                {!lines.length ? renderOcrLayer(entry, pageWidth) : null}
+                {!textLines.length && scanned?.status === 'running' ? (
+                  <div className="pdf-ocr-badge">正在识别这一页的文字…</div>
+                ) : null}
+                {!textLines.length && scanned?.status === 'error' ? (
+                  <div className="pdf-ocr-badge is-error">识别失败：{scanned.error}</div>
+                ) : null}
               </div>
             );
           })}
@@ -870,7 +948,7 @@ export function PdfReader({
                 </button>
               </div>
             </div>
-            <div className="pref-hint">扫描件（图片版 PDF）会逐页在本地识字，中文卷子换成「中英」更准；切换后当前页会重新识别一遍</div>
+            <div className="pref-hint">扫描件（图片版 PDF）会逐页在本地识字，识别出来的字直接当正文显示，不显示扫描图；中文卷子换成「中英」更准。切换后当前页会重新识别一遍</div>
             <div className="prefs-foot">
               <button className="btn btn-sm" onClick={() => setZoom(1)}>
                 适应宽度

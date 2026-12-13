@@ -31,7 +31,7 @@ const exam = await page.evaluate(() => {
   const rects = [...el.querySelectorAll('.pdf-hl, .pdf-lines')];
   return {
     lines: el.querySelectorAll('.pdf-run').length,
-    ocr: el.querySelectorAll('.pdf-ocr-word').length,
+    ocr: el.querySelectorAll('.pdf-run-ocr').length,
     text: (el.querySelector('.pdf-lines')?.textContent || '').slice(0, 40),
     selected: sel.toString(),
     box: { x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height) },

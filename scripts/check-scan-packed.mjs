@@ -27,10 +27,10 @@ await page.reload();
 await page.waitForSelector('.card', { timeout: 30000 });
 await page.locator('.card').first().click();
 const t0 = Date.now();
-const ok = await page.waitForSelector('.pdf-ocr', { timeout: 180000 }).then(() => true).catch(() => false);
+const ok = await page.waitForSelector('.pdf-run-ocr', { timeout: 180000 }).then(() => true).catch(() => false);
 const info = await page.evaluate(() => ({
-  words: document.querySelectorAll('.pdf-ocr .pdf-ocr-word').length,
-  text: document.querySelector('.pdf-ocr')?.textContent?.slice(0, 80) || null,
+  words: document.querySelectorAll('.pdf-run-ocr').length,
+  text: document.querySelector('.pdf-run-ocr')?.textContent?.slice(0, 80) || null,
   badge: [...document.querySelectorAll('.pdf-ocr-badge')].map((b) => b.textContent),
 }));
 console.log('打包版识别:', ok, ((Date.now() - t0) / 1000).toFixed(1) + 's', JSON.stringify(info));

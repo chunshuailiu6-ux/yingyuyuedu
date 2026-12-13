@@ -18,7 +18,7 @@ const id = await page.evaluate(async (p) => {
 await page.reload();
 await page.waitForSelector('.card', { timeout: 20000 });
 await page.locator('.card').first().click();
-await page.waitForSelector('.pdf-ocr', { timeout: 120000 });
+await page.waitForSelector('.pdf-run-ocr', { timeout: 120000 });
 const cacheFile = path.join(PROFILE, 'data', 'ocr', `${id}.json`);
 console.log('识别后缓存存在:', fs.existsSync(cacheFile));
 await page.locator('.icon-btn[title="返回书架"]').click();

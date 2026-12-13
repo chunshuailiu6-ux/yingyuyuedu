@@ -3344,22 +3344,9 @@ kbd {
   color: var(--ink);
 }
 
-/* 扫描件：扫描图上面盖一层透明的真文字，选中框正好压在扫描字上 */
-.pdf-ocr {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-}
-
-.pdf-ocr-word {
-  position: absolute;
-  color: transparent;
-  background: transparent;
-  white-space: pre;
-  overflow: hidden;
-  line-height: 1;
-  user-select: text;
-  cursor: text;
+/* 扫描件：不显示扫描图，把识别出来的文字直接当正文排（跟 PDF 文字一样是 .pdf-run） */
+.pdf-run-ocr {
+  color: var(--ink);
 }
 
 .pdf-ocr-badge {

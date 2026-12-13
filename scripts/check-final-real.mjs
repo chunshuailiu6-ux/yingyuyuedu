@@ -21,7 +21,7 @@ for (const title of ['2024', 'Section']) {
   await page.waitForTimeout(6000);
   const info = await page.evaluate(() => ({
     lines: document.querySelectorAll('.pdf-run').length,
-    ocr: document.querySelectorAll('.pdf-ocr-word').length,
+    ocr: document.querySelectorAll('.pdf-run-ocr').length,
     highlights: document.querySelectorAll('.pdf-hl').length,
     canvases: document.querySelectorAll('.pdf-page canvas').length,
     head: (document.querySelector('.pdf-lines')?.textContent || '').slice(0, 30),

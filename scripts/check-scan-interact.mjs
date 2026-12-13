@@ -26,12 +26,12 @@ await app.evaluate(({ BrowserWindow }) => {
 await page.reload();
 await page.waitForSelector('.card', { timeout: 20000 });
 await page.locator('.card').first().click();
-await page.waitForSelector('.pdf-ocr', { timeout: 120000 });
+await page.waitForSelector('.pdf-run-ocr', { timeout: 120000 });
 await page.waitForTimeout(500);
 
 // 选一句
 const picked = await page.evaluate(() => {
-  const words = [...document.querySelectorAll('.pdf-ocr .pdf-ocr-word')];
+  const words = [...document.querySelectorAll('.pdf-run-ocr')];
   const start = words.findIndex((w) => w.textContent.trim() === 'Every');
   const range = document.createRange();
   range.setStart(words[start].firstChild, 0);
@@ -59,7 +59,7 @@ console.log('高亮:', JSON.stringify(hl));
 
 // 双击第一个词
 const dbl = await page.evaluate(() => {
-  const word = [...document.querySelectorAll('.pdf-ocr .pdf-ocr-word')].find((w) => w.textContent.trim() === 'Languages');
+  const word = [...document.querySelectorAll('.pdf-run-ocr')].find((w) => w.textContent.trim() === 'Languages');
   const r = word.getBoundingClientRect();
   const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -79,7 +79,7 @@ await page.locator('.icon-btn[title="返回书架"]').click();
 await page.waitForTimeout(600);
 const t0 = Date.now();
 await page.locator('.card').first().click();
-await page.waitForSelector('.pdf-ocr', { timeout: 20000 });
-console.log('重开耗时(秒):', ((Date.now() - t0) / 1000).toFixed(1), '词数:', await page.evaluate(() => document.querySelectorAll('.pdf-ocr .pdf-ocr-word').length));
+await page.waitForSelector('.pdf-run-ocr', { timeout: 20000 });
+console.log('重开耗时(秒):', ((Date.now() - t0) / 1000).toFixed(1), '词数:', await page.evaluate(() => document.querySelectorAll('.pdf-run-ocr').length));
 await page.screenshot({ path: 'shots/78-scan-ocr.png', timeout: 60000 });
 await app.close();
