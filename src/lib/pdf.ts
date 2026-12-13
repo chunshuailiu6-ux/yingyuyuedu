@@ -50,6 +50,13 @@ interface Piece {
   fontSize: number;
 }
 
+/** 中日韩字符：这些字之间本来就能紧排，不要靠补空格拉开（会把词切碎） */
+const CJK = /[\u2E80-\u9FFF\u3000-\u303F\uF900-\uFAFF\uFF00-\uFFEF]/;
+
+function isCjkChar(ch: string | undefined): boolean {
+  return Boolean(ch) && CJK.test(ch as string);
+}
+
 /**
  * 把一页的文字按行归并。PDF 里的文字是一段段画的，直接照抄会出现一堆碎块，
  * 按基线聚成行、再按水平间距补空格，才是能排版的一行行字。
@@ -114,7 +121,14 @@ export async function pageLines(page: PdfPage): Promise<PdfLine[]> {
         if (i > 0) {
           const prev = current[i - 1];
           const gap = piece.left - (prev.left + prev.width);
-          const needSpace = !/\s$/.test(str) && !/^\s/.test(piece.str) && gap > Math.min(prev.fontSize, piece.fontSize) * 0.12;
+          const endsCjk = isCjkChar(str.slice(-1));
+          const startsCjk = isCjkChar(piece.str[0]);
+          const needSpace =
+            !endsCjk &&
+            !startsCjk &&
+            !/\s$/.test(str) &&
+            !/^\s/.test(piece.str) &&
+            gap > Math.min(prev.fontSize, piece.fontSize) * 0.12;
           if (needSpace) str += ' ';
         }
         str += piece.str;
@@ -123,7 +137,14 @@ export async function pageLines(page: PdfPage): Promise<PdfLine[]> {
       const last = current[current.length - 1];
       const fontSize = Math.max(...current.map((p) => p.fontSize));
       lines.push({
-        str: str.trim(),
+        // PDF 里常见的「2020年 全 国 硕 士」这种加宽字距，字间空格要收掉：
+        // 排版时用字距补回来，取词、翻译、复制才不会带着一堆碎空格
+        str: str
+          .trim()
+          .replace(
+            /([\u2E80-\u9FFF\u3000-\u303F\uF900-\uFAFF\uFF00-\uFFEF])[ \t]+(?=[\u2E80-\u9FFF\u3000-\u303F\uF900-\uFAFF\uFF00-\uFFEF])/g,
+            '$1'
+          ),
         left: first.left,
         baseline: first.baseline,
         width: Math.max(1, last.left + last.width - first.left),
@@ -143,7 +164,60 @@ export async function pageLines(page: PdfPage): Promise<PdfLine[]> {
     flush();
   }
 
-  return lines.filter((line) => line.str.length > 0);
+  return orderIntoColumns(lines.filter((line) => line.str.length > 0), viewport.width);
+}
+
+/**
+ * 把行按栏排好：先左栏到底，再右栏。
+ * 页面是绝对定位的，DOM 顺序不影响排版，但会影响「拖选一段」时拿到的文字——
+ * 两栏的卷子上，左栏第 1 行到第 3 行中间夹着右栏的行，选中就会把右栏的字也算进去。
+ */
+function orderIntoColumns(lines: PdfLine[], pageWidth: number): PdfLine[] {
+  if (lines.length < 2) return lines;
+
+  const minLeft = Math.min(...lines.map((line) => line.left));
+  const maxRight = Math.max(...lines.map((line) => line.left + line.width));
+  const span = maxRight - minLeft;
+  if (span < pageWidth * 0.3) return [...lines].sort((a, b) => a.baseline - b.baseline || a.left - b.left);
+
+  // 在 x 方向数一下每一条竖直带被多少行盖住，找最宽的那条「空白带」当栏缝
+  const bins = 240;
+  const cover = new Array(bins).fill(0);
+  for (const line of lines) {
+    const from = Math.max(0, Math.floor(((line.left - minLeft) / span) * bins));
+    const to = Math.min(bins - 1, Math.ceil(((line.left + line.width - minLeft) / span) * bins) - 1);
+    for (let i = from; i <= to; i += 1) cover[i] += 1;
+  }
+  let bestStart = -1;
+  let bestLength = 0;
+  let runStart = -1;
+  for (let i = 0; i < bins; i += 1) {
+    if (cover[i] === 0) {
+      if (runStart < 0) runStart = i;
+      const length = i - runStart + 1;
+      if (length > bestLength) {
+        bestLength = length;
+        bestStart = runStart;
+      }
+    } else {
+      runStart = -1;
+    }
+  }
+  // 栏缝至少要有页面宽度的 6%，否则就当单栏处理
+  const gutterWidth = (bestLength / bins) * span;
+  if (bestStart < 0 || gutterWidth < pageWidth * 0.06) {
+    return [...lines].sort((a, b) => a.baseline - b.baseline || a.left - b.left);
+  }
+  const split = minLeft + ((bestStart + bestLength / 2) / bins) * span;
+  const left: PdfLine[] = [];
+  const right: PdfLine[] = [];
+  for (const line of lines) {
+    const crosses = line.left < split && line.left + line.width > split;
+    if (crosses || line.left + line.width / 2 <= split) left.push(line);
+    else right.push(line);
+  }
+  const byBaseline = (a: PdfLine, b: PdfLine) => a.baseline - b.baseline || a.left - b.left;
+  return [...left.sort(byBaseline), ...right.sort(byBaseline)];
 }
 
 /** 这一页有没有图片（有的话位图底子要留着，图不能丢） */

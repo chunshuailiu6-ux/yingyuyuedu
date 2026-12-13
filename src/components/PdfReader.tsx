@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Article, FavoriteDraft, HlRect, Highlight, HighlightColor, Settings, TranslationResult } from '../types';
 import { api } from '../lib/api';
 import {
@@ -130,6 +130,8 @@ export function PdfReader({
   const doneRef = useRef<Set<string>>(new Set());
   const linesCache = useRef<Map<number, PdfLine[]>>(new Map());
   const imageCache = useRef<Map<number, boolean>>(new Map());
+  const anchorRef = useRef<{ page: number; offset: number } | null>(null);
+  const restoredScaleRef = useRef(0);
 
   const highlightsByPage = useMemo(() => {
     const map = new Map<number, Highlight[]>();
@@ -271,25 +273,34 @@ export function PdfReader({
     return () => io.disconnect();
   }, [pages, scale, loadPage]);
 
-  // 让每行横向贴合 PDF 原来的宽度。字体的字宽跟 PDF 不一样，多出来的部分摊到词间距上
-  // （PDF 本身也是两端对齐的），尽量少拉伸字形，看起来才像原文。
+  // 让每行横向贴合 PDF 原来的宽度。字体的字宽跟 PDF 不一样：
+  // 有空格的英文行把差额摊到词间距（PDF 本来也两端对齐），
+  // 中文行按字数摊成字距（PDF 里常常是加宽字距排的），都不去拉伸字形。
   useLayoutEffect(() => {
     const root = scrollRef.current;
     if (!root) return;
     root.querySelectorAll<HTMLElement>('.pdf-line').forEach((span) => {
       span.style.transform = '';
       span.style.wordSpacing = '';
+      span.style.letterSpacing = '';
       const target = Number(span.dataset.w || 0);
       const natural = span.getBoundingClientRect().width;
       if (!(target > 1) || !(natural > 1)) return;
       const extra = target - natural;
+      if (Math.abs(extra) < 1) return;
       const fontSize = parseFloat(span.style.fontSize) || 16;
-      const spaces = (span.textContent || '').match(/ /g)?.length ?? 0;
-      if (spaces > 0 && Math.abs(extra) <= fontSize * 0.55 * spaces) {
-        span.style.wordSpacing = `${extra / spaces}px`;
+      const text = span.textContent || '';
+      const spaces = text.match(/ /g)?.length ?? 0;
+      if (spaces > 0) {
+        if (Math.abs(extra) <= fontSize * 0.55 * spaces) span.style.wordSpacing = `${extra / spaces}px`;
         return;
       }
-      // 没有空格的短行（标题）只做很小的拉伸，拉多了字形会难看
+      const chars = [...text].length;
+      if (chars > 3 && Math.abs(extra) <= fontSize * 0.4 * (chars - 1)) {
+        span.style.letterSpacing = `${extra / (chars - 1)}px`;
+        return;
+      }
+      // 剩下的短行只做很小的拉伸，拉多了字形会难看
       const ratio = target / natural;
       if (Math.abs(ratio - 1) > 0.004 && Math.abs(ratio - 1) <= 0.1) {
         span.style.transform = `scaleX(${ratio})`;
@@ -329,9 +340,33 @@ export function PdfReader({
       }
     }
     setCurrent(visible);
+    // 记住「哪一页的哪个位置」贴在视口顶部：面板开关、缩放都会改变页面尺寸，
+    // 靠这个锚点把阅读位置放回原处，否则一开翻译面板就跑别处去了
+    for (const node of el.querySelectorAll<HTMLElement>('.pdf-page')) {
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom > host.top + 1) {
+        anchorRef.current = { page: Number(node.dataset.page), offset: rect.top - host.top };
+        break;
+      }
+    }
     const rounded = Math.min(1, Math.max(0, Number(ratio.toFixed(4))));
     if (Math.abs(rounded - (article.progress || 0)) > 0.004) onPatch({ progress: rounded });
   };
+
+  // 页面尺寸变了（窗口变窄、开了侧栏、缩放），把锚点那一行放回原处
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const anchor = anchorRef.current;
+    if (!el || !anchor) return;
+    if (restoredScaleRef.current === scale) return;
+    restoredScaleRef.current = scale;
+    const node = el.querySelector<HTMLElement>(`.pdf-page[data-page="${anchor.page}"]`);
+    if (!node) return;
+    const host = el.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    const delta = rect.top - host.top - anchor.offset;
+    if (Math.abs(delta) > 1) el.scrollTop += delta;
+  }, [scale, pages, content]);
 
   // ------------------------------------------------------------ 选区 / 高亮
   const handleMouseUp = () => {
@@ -593,18 +628,23 @@ export function PdfReader({
                     const fontSize = line.fontSize * scale;
                     const top = line.baseline * scale - baselineOffset(fontSize, PDF_FONT);
                     return (
-                      <span
-                        key={`${entry.index}-${i}`}
-                        className="pdf-line"
-                        data-w={Math.round(line.width * scale)}
-                        style={{
-                          left: line.left * scale,
-                          top,
-                          fontSize,
-                        }}
-                      >
-                        {line.str}
-                      </span>
+                      <Fragment key={`${entry.index}-${i}`}>
+                        <span
+                          className="pdf-line"
+                          data-w={Math.round(line.width * scale)}
+                          style={{
+                            left: line.left * scale,
+                            top,
+                            fontSize,
+                          }}
+                        >
+                          {line.str}
+                        </span>
+                        {/* 行间的分隔：零宽、不可见，只为让跨行选中带上空格 */}
+                        <span className="pdf-gap" aria-hidden="true">
+                          {'\u00A0'}
+                        </span>
+                      </Fragment>
                     );
                   })}
                 </div>

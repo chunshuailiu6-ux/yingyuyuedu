@@ -3336,3 +3336,11 @@ kbd {
 .link-btn:hover {
   color: var(--ink);
 }
+
+/* 行与行之间的分隔：零宽不可见，只为让跨行选中带上空格 */
+.pdf-gap {
+  font-size: 0;
+  line-height: 0;
+  white-space: pre;
+  color: transparent;
+}
