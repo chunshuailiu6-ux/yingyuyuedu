@@ -309,6 +309,70 @@ function orderIntoColumns<T extends { left: number; baseline: number; width: num
   return [...left.sort(cmp), ...right.sort(cmp)];
 }
 
+const IMAGE_OPS = new Set([
+  'paintImageXObject',
+  'paintImageXObjectRepeat',
+  'paintInlineImageXObject',
+  'paintJpegXObject',
+  'paintImageMaskXObject',
+  'paintImageMaskXObjectGroup',
+  'paintImageMaskXObjectRepeat',
+]);
+
+/**
+ * 这一页被位图占了多少（0~1）。
+ * 扫描件是「一整页一张图 + 一层看不见的 OCR 文字」，这种页面在阅读页里
+ * 看着就是扫描件本身；量出图片覆盖面积就知道该不该把它整本转成正文。
+ */
+export async function pageImageCoverage(page: PdfPage): Promise<number> {
+  try {
+    const { fnArray, argsArray } = await page.getOperatorList();
+    const view = page.view as number[];
+    const pageArea = Math.abs((view[2] - view[0]) * (view[3] - view[1])) || 1;
+    const imageCodes = new Set(
+      [...IMAGE_OPS].map((name) => OPS[name]).filter((code) => typeof code === 'number')
+    );
+    const transformCode = OPS.transform;
+    const saveCode = OPS.save;
+    const restoreCode = OPS.restore;
+    const identity = () => [1, 0, 0, 1, 0, 0];
+    const multiply = (m: number[], n: number[]) => [
+      m[0] * n[0] + m[2] * n[1],
+      m[1] * n[0] + m[3] * n[1],
+      m[0] * n[2] + m[2] * n[3],
+      m[1] * n[2] + m[3] * n[3],
+      m[0] * n[4] + m[2] * n[5] + m[4],
+      m[1] * n[4] + m[3] * n[5] + m[5],
+    ];
+    let ctm = identity();
+    const stack: number[][] = [];
+    let covered = 0;
+    for (let i = 0; i < fnArray.length; i += 1) {
+      const fn = fnArray[i];
+      const args = argsArray[i] as unknown[];
+      if (fn === saveCode) {
+        stack.push(ctm);
+      } else if (fn === restoreCode) {
+        ctm = stack.pop() || identity();
+      } else if (fn === transformCode) {
+        ctm = multiply(ctm, args as number[]);
+      } else if (imageCodes.has(fn)) {
+        // 图片画在单位正方形里，乘上当前变换就是它在页面上的框
+        const x0 = ctm[4];
+        const y0 = ctm[5];
+        const x1 = ctm[0] + ctm[2] + ctm[4];
+        const y1 = ctm[1] + ctm[3] + ctm[5];
+        const width = Math.abs(x1 - x0);
+        const height = Math.abs(y1 - y0);
+        covered += (width * height) / pageArea;
+      }
+    }
+    return Math.max(0, Math.min(1, covered));
+  } catch {
+    return 0;
+  }
+}
+
 /** 这一页有没有图片（有的话位图底子要留着，图不能丢） */
 export async function pageHasImages(page: PdfPage): Promise<boolean> {
   try {
@@ -438,5 +502,11 @@ export function baselineOffset(fontSize: number, fontFamily: string): number {
 
 // 调试用：探针里能直接摸到解析函数（打包后也不影响功能）
 if (typeof window !== 'undefined') {
-  (window as unknown as Record<string, unknown>).__marginPdf = { openPdf, pageLines, pageRuns, pageSize };
+  (window as unknown as Record<string, unknown>).__marginPdf = {
+    openPdf,
+    pageLines,
+    pageRuns,
+    pageSize,
+    pageImageCoverage,
+  };
 }

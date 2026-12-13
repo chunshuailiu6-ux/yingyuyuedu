@@ -14,6 +14,8 @@ import {
   baselineOffset,
   openPdf,
   pageHasImages,
+  pageImageCoverage,
+  pageLines,
   pageRuns,
   pageSize,
   renderPageCanvas,
@@ -423,19 +425,33 @@ export function PdfReader({
             next += 1;
             if (index >= entries.length || cancelledRef.current) return;
             const entry = entries[index];
-            const shot = await renderPageForOcr(entry.page, Math.min(1600, Number(settings.ocrWidth) || 1600));
-            const blob: Blob | null = await new Promise((resolve) => shot.canvas.toBlob((b) => resolve(b), 'image/png'));
-            if (!blob) throw new Error('页面位图生成失败');
-            const result = await api.ocrPage({
-              articleId: article.id,
-              page: entry.index,
-              image: new Uint8Array(await blob.arrayBuffer()),
-              width: shot.width,
-              height: shot.height,
-              lang,
-            });
-            if (result.error) throw new Error(result.error);
-            perPage[index] = wordsToLines(result.words || []);
+            const runs = linesCache.current.get(entry.index) || (await pageRuns(entry.page));
+            linesCache.current.set(entry.index, runs);
+            if (runs.length) {
+              // 扫描件带了文字层（很多试卷就是这样）：文字层就是现成的正文，不用再识字
+              const textRows = await pageLines(entry.page);
+              perPage[index] = textRows.map((row) => ({
+                text: row.str,
+                left: row.left,
+                right: row.left + row.width,
+                top: row.baseline - row.fontSize * 0.8,
+                bottom: row.baseline + row.fontSize * 0.25,
+              }));
+            } else {
+              const shot = await renderPageForOcr(entry.page, Math.min(1600, Number(settings.ocrWidth) || 1600));
+              const blob: Blob | null = await new Promise((resolve) => shot.canvas.toBlob((b) => resolve(b), 'image/png'));
+              if (!blob) throw new Error('页面位图生成失败');
+              const result = await api.ocrPage({
+                articleId: article.id,
+                page: entry.index,
+                image: new Uint8Array(await blob.arrayBuffer()),
+                width: shot.width,
+                height: shot.height,
+                lang,
+              });
+              if (result.error) throw new Error(result.error);
+              perPage[index] = wordsToLines(result.words || []);
+            }
             done += 1;
             setConvert({ phase: 'running', done, total: entries.length });
           }
@@ -450,33 +466,31 @@ export function PdfReader({
           paragraphs: document.paragraphs,
           translations: hasTranslation ? document.translations : undefined,
           kind: 'text',
+          // 已经变成普通文章了，「共 N 页」这种 PDF 的痕迹不再留着
+          pages: 0,
+          title: article.title.replace(/\.pdf$/i, ''),
         });
       } catch (err) {
         setConvert({ phase: 'error', done: 0, total: entries.length, error: (err as Error).message });
         convertRef.current = false;
       }
     },
-    [article.id, onPatch, settings.ocrLang, settings.ocrWidth]
+    [article.id, article.title, onPatch, settings.ocrLang, settings.ocrWidth]
   );
 
-  // 整本都没有文字层才转：先抽查前几页，有一页能提出字就说明是普通 PDF，按原样显示
+  // 扫描件（整页是图片，哪怕上面盖了一层看不见的文字）整本转成正文，不再显示扫描图
   useEffect(() => {
-    if (!pages.length || convertRef.current || article.paragraphs?.length) return;
+    if (!pages.length || convertRef.current || article.kind !== 'pdf') return;
     let cancelled = false;
     cancelledRef.current = false;
     (async () => {
-      const sample = pages.slice(0, Math.min(3, pages.length));
+      const step = Math.max(1, Math.floor(pages.length / 6));
+      const sample = pages.filter((_, index) => index % step === 0).slice(0, 6);
       try {
-        const counts = await Promise.all(
-          sample.map(async (entry) => {
-            const cached = linesCache.current.get(entry.index);
-            if (cached) return cached.length;
-            const runs = await pageRuns(entry.page);
-            linesCache.current.set(entry.index, runs);
-            return runs.length;
-          })
-        );
-        if (cancelled || counts.some((count) => count > 0)) return;
+        const covers = await Promise.all(sample.map((entry) => pageImageCoverage(entry.page)));
+        if (cancelled) return;
+        const scans = covers.filter((cover) => cover >= 0.72).length;
+        if (scans / sample.length < 0.6) return;
         void convertScan(pages);
       } catch {
         // 抽查失败就当普通 PDF 处理
@@ -486,7 +500,7 @@ export function PdfReader({
       cancelled = true;
       cancelledRef.current = true;
     };
-  }, [pages, convertScan, article.paragraphs]);
+  }, [pages, convertScan, article.kind]);
 
   // -------------------------------------------------------------- 单页内容
   const loadPage = useCallback(
