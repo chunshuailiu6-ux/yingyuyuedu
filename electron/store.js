@@ -171,10 +171,12 @@ class Store {
   updateArticle(id, patch) {
     const article = this.getArticle(id);
     if (!article) return null;
-    const allowed = ['title', 'source', 'paragraphs', 'highlights', 'progress', 'lastOpenedAt', 'pages', 'translations'];
+    const allowed = ['title', 'source', 'paragraphs', 'highlights', 'progress', 'lastOpenedAt', 'pages', 'translations', 'kind'];
     for (const k of allowed) {
       if (patch && Object.prototype.hasOwnProperty.call(patch, k)) article[k] = patch[k];
     }
+    // 扫描件识别完会把这篇从「PDF 原文」改成「文本文章」，别的值一律不收
+    if (article.kind !== 'pdf') article.kind = 'text';
     article.updatedAt = Date.now();
     if (Array.isArray(article.paragraphs)) article.wordCount = countWords(article.paragraphs);
     this.saveArticle(article);

@@ -11,10 +11,15 @@ const LANG_FILES = {
   chi_sim: 'chi_sim.traineddata.gz',
 };
 const DATA_VERSIONS = { eng: '4.0.0_best_int', chi_sim: '4.0.0_best_int' };
+// 两个引擎轮流干：整本扫描件几十页时，单引擎排队太慢
+const POOL_SIZE = 2;
 
-let worker = null;
-let workerLang = '';
-let queue = Promise.resolve();
+const slots = Array.from({ length: POOL_SIZE }, () => ({
+  worker: null,
+  lang: '',
+  chain: Promise.resolve(),
+  pending: 0,
+}));
 
 function tessdataDir() {
   const dir = path.join(app.getPath('userData'), 'tessdata');
@@ -41,25 +46,26 @@ function ensureLangFile(lang) {
   return target;
 }
 
-async function getWorker(lang) {
+async function workerFor(slot, lang) {
   const wanted = lang || 'eng';
-  if (worker && workerLang === wanted) return worker;
-  if (worker) {
-    const old = worker;
-    worker = null;
+  if (slot.worker && slot.lang === wanted) return slot.worker;
+  if (slot.worker) {
+    const old = slot.worker;
+    slot.worker = null;
+    slot.lang = '';
     await old.terminate().catch(() => {});
   }
   const { createWorker } = require('tesseract.js');
   const langs = wanted.split('+').filter((code) => LANG_FILES[code]);
   for (const code of langs) ensureLangFile(code);
-  worker = await createWorker(langs.length ? langs.join('+') : 'eng', 1, {
+  slot.worker = await createWorker(langs.length ? langs.join('+') : 'eng', 1, {
     langPath: tessdataDir(),
     cachePath: path.join(tessdataDir(), 'cache'),
     gzip: true,
     logger: () => {},
   });
-  workerLang = wanted;
-  return worker;
+  slot.lang = wanted;
+  return slot.worker;
 }
 
 function collectWords(data) {
@@ -85,28 +91,52 @@ function collectWords(data) {
   return words;
 }
 
-/** 识别一张位图，返回词和它们的像素框。串行执行，避免同一个 worker 被并发调用。 */
+/** 挑一个最合适的引擎：语言对得上、还空着的优先，其次排队最少的 */
+function pickSlot(lang) {
+  const wanted = lang || 'eng';
+  const ready = slots.filter((slot) => slot.worker && slot.lang === wanted);
+  if (ready.length) return ready.reduce((a, b) => (a.pending <= b.pending ? a : b));
+  const idle = slots.find((slot) => !slot.worker && slot.pending === 0);
+  if (idle) return idle;
+  return slots.reduce((a, b) => (a.pending <= b.pending ? a : b));
+}
+
+/** 识别一张位图，返回词和它们的像素框。每个引擎串行，两个引擎并行。 */
 function recognize(buffer, lang) {
+  const wanted = lang || 'eng';
+  const slot = pickSlot(wanted);
+  slot.pending += 1;
   const task = async () => {
     const started = Date.now();
-    const engine = await getWorker(lang);
+    const engine = await workerFor(slot, wanted);
     const { data } = await engine.recognize(buffer, {}, { blocks: true, text: false });
     return { words: collectWords(data), ms: Date.now() - started };
   };
-  const run = queue.then(task, task);
-  queue = run.then(
+  const run = slot.chain.then(task, task);
+  slot.chain = run.then(
     () => {},
     () => {}
+  );
+  run.then(
+    () => {
+      slot.pending -= 1;
+    },
+    () => {
+      slot.pending -= 1;
+    }
   );
   return run;
 }
 
 async function shutdown() {
-  if (!worker) return;
-  const old = worker;
-  worker = null;
-  workerLang = '';
-  await old.terminate().catch(() => {});
+  await Promise.all(
+    slots.map(async (slot) => {
+      const old = slot.worker;
+      slot.worker = null;
+      slot.lang = '';
+      if (old) await old.terminate().catch(() => {});
+    })
+  );
 }
 
 module.exports = { recognize, shutdown, tessdataDir };

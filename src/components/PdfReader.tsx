@@ -23,6 +23,7 @@ import {
   type PdfPage,
 } from '../lib/pdf';
 import { speak } from '../lib/speech';
+import { linesToDocument, wordsToLines, type OcrLine } from '../lib/ocrText';
 import { Popover, anchorFromRect, type Anchor } from './Popover';
 import { WordCard } from './WordCard';
 import {
@@ -78,6 +79,14 @@ interface OcrState {
   words: OcrWord[];
   width: number;
   height: number;
+  error?: string;
+}
+
+/** 整本扫描件转正文的进度 */
+interface ConvertState {
+  phase: 'idle' | 'running' | 'done' | 'error';
+  done: number;
+  total: number;
   error?: string;
 }
 
@@ -245,6 +254,7 @@ export function PdfReader({
   const restoredScaleRef = useRef(0);
   const [ocr, setOcr] = useState<Record<number, OcrState>>({});
   const ocrRef = useRef<Set<number>>(new Set());
+  const cancelledRef = useRef(false);
 
   const highlightsByPage = useMemo(() => {
     const map = new Map<number, Highlight[]>();
@@ -390,6 +400,93 @@ export function PdfReader({
     ocrRef.current.clear();
     doneRef.current.clear();
   }, [settings.ocrLang]);
+
+  // ---------------------------------------------------- 整本扫描件 → 正文
+  // 整本都没有文字层（扫描件）就不再按原版面放字，直接把每一页识出来，
+  // 归成一行行、拼成一段段正文，然后把这篇改成「文本文章」——阅读页就是普通正文了。
+  const convertRef = useRef(false);
+  const [convert, setConvert] = useState<ConvertState>({ phase: 'idle', done: 0, total: 0 });
+
+  const convertScan = useCallback(
+    async (entries: PageEntry[]) => {
+      if (convertRef.current) return;
+      convertRef.current = true;
+      setConvert({ phase: 'running', done: 0, total: entries.length });
+      const lang = settings.ocrLang || 'eng';
+      const perPage: OcrLine[][] = new Array(entries.length).fill(null as unknown as OcrLine[]);
+      let next = 0;
+      let done = 0;
+      try {
+        const feed = async () => {
+          for (;;) {
+            const index = next;
+            next += 1;
+            if (index >= entries.length || cancelledRef.current) return;
+            const entry = entries[index];
+            const shot = await renderPageForOcr(entry.page, Math.min(1600, Number(settings.ocrWidth) || 1600));
+            const blob: Blob | null = await new Promise((resolve) => shot.canvas.toBlob((b) => resolve(b), 'image/png'));
+            if (!blob) throw new Error('页面位图生成失败');
+            const result = await api.ocrPage({
+              articleId: article.id,
+              page: entry.index,
+              image: new Uint8Array(await blob.arrayBuffer()),
+              width: shot.width,
+              height: shot.height,
+              lang,
+            });
+            if (result.error) throw new Error(result.error);
+            perPage[index] = wordsToLines(result.words || []);
+            done += 1;
+            setConvert({ phase: 'running', done, total: entries.length });
+          }
+        };
+        // 两条线一起认（主进程也配了两个引擎），整本几十页时能快一倍
+        await Promise.all([feed(), feed()]);
+        const document = linesToDocument(perPage);
+        if (!document.paragraphs.length) throw new Error('这一份扫描件没认出文字');
+        setConvert({ phase: 'done', done: entries.length, total: entries.length });
+        const hasTranslation = document.translations.some((text) => text.length > 0);
+        onPatch({
+          paragraphs: document.paragraphs,
+          translations: hasTranslation ? document.translations : undefined,
+          kind: 'text',
+        });
+      } catch (err) {
+        setConvert({ phase: 'error', done: 0, total: entries.length, error: (err as Error).message });
+        convertRef.current = false;
+      }
+    },
+    [article.id, onPatch, settings.ocrLang, settings.ocrWidth]
+  );
+
+  // 整本都没有文字层才转：先抽查前几页，有一页能提出字就说明是普通 PDF，按原样显示
+  useEffect(() => {
+    if (!pages.length || convertRef.current || article.paragraphs?.length) return;
+    let cancelled = false;
+    cancelledRef.current = false;
+    (async () => {
+      const sample = pages.slice(0, Math.min(3, pages.length));
+      try {
+        const counts = await Promise.all(
+          sample.map(async (entry) => {
+            const cached = linesCache.current.get(entry.index);
+            if (cached) return cached.length;
+            const runs = await pageRuns(entry.page);
+            linesCache.current.set(entry.index, runs);
+            return runs.length;
+          })
+        );
+        if (cancelled || counts.some((count) => count > 0)) return;
+        void convertScan(pages);
+      } catch {
+        // 抽查失败就当普通 PDF 处理
+      }
+    })();
+    return () => {
+      cancelled = true;
+      cancelledRef.current = true;
+    };
+  }, [pages, convertScan, article.paragraphs]);
 
   // -------------------------------------------------------------- 单页内容
   const loadPage = useCallback(
@@ -820,6 +917,25 @@ export function PdfReader({
         onClick={handleClick}
       >
         {loading ? <div className="pdf-loading">正在打开 PDF…</div> : null}
+        {convert.phase === 'running' ? (
+          <div className="pdf-convert">
+            <div className="pdf-convert-text">
+              这是扫描件，正在把整本识别成正文（{convert.done}/{convert.total} 页）…
+            </div>
+            <div className="pdf-convert-track">
+              <div
+                className="pdf-convert-fill"
+                style={{ width: `${Math.round((convert.done / Math.max(1, convert.total)) * 100)}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+        {convert.phase === 'error' ? (
+          <div className="pdf-convert is-error">
+            转成正文失败：{convert.error}
+            <span className="pdf-convert-hint">（还能按页看识别出来的文字）</span>
+          </div>
+        ) : null}
         {error ? (
           <div className="pdf-error">
             <h3>打不开这份 PDF</h3>
@@ -948,7 +1064,7 @@ export function PdfReader({
                 </button>
               </div>
             </div>
-            <div className="pref-hint">扫描件（图片版 PDF）会逐页在本地识字，识别出来的字直接当正文显示，不显示扫描图；中文卷子换成「中英」更准。切换后当前页会重新识别一遍</div>
+            <div className="pref-hint">扫描件（图片版 PDF）会整本在本地识字、直接转成正文；中文卷子换成「中英」更准。切换后当前页会重新识别一遍</div>
             <div className="prefs-foot">
               <button className="btn btn-sm" onClick={() => setZoom(1)}>
                 适应宽度
