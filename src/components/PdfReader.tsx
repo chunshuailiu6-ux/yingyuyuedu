@@ -137,6 +137,97 @@ function sepAfter(runs: PdfLine[], index: number): boolean {
 }
 
 /** 扫描件没有文字层：把 OCR 出来的词按原位置摆成一行行文字，页面上只显示这些字 */
+/**
+ * 把一次选区换算成页面上的框。
+ * 文字层是透明的，浏览器自己画的选区跟原图对不齐（会看出「重影」），所以这里
+ * 按文字块在 PDF 里的左边界和宽度，用「选中的字占整块的比例」切出框来：
+ * 框永远贴着原图上的字，选一个词就只有那一个词，不会整行都亮。
+ */
+/** 每个文字块内部每个字的左边缘：量一次缓存起来，拖选时不做重复布局计算 */
+const charEdges = new WeakMap<HTMLElement, { key: string; edges: number[] }>();
+
+function edgesFor(span: HTMLElement, layoutKey: string): number[] {
+  const cached = charEdges.get(span);
+  if (cached && cached.key === layoutKey) return cached.edges;
+  const node = span.firstChild;
+  const content = node?.textContent || '';
+  const box = span.getBoundingClientRect();
+  const edges: number[] = [];
+  if (node && content && box.width > 0) {
+    for (let i = 0; i < content.length; i += 1) {
+      const range = document.createRange();
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      edges.push(range.getBoundingClientRect().left - box.left);
+    }
+    edges.push(box.width);
+  }
+  charEdges.set(span, { key: layoutKey, edges });
+  return edges;
+}
+
+function runRects(pageEl: HTMLElement, range: Range, pageRect: DOMRect, layoutKey: string): HlRect[] {
+  const out: HlRect[] = [];
+  for (const span of Array.from(pageEl.querySelectorAll<HTMLElement>('.pdf-run'))) {
+    const node = span.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) continue;
+    const content = node.textContent || '';
+    if (!content) continue;
+    try {
+      if (range.comparePoint(node, 0) > 0) continue;
+      if (range.comparePoint(node, content.length) < 0) continue;
+    } catch {
+      continue;
+    }
+    const start = range.startContainer === node ? Math.max(0, Math.min(range.startOffset, content.length)) : 0;
+    const end = range.endContainer === node ? Math.max(0, Math.min(range.endOffset, content.length)) : content.length;
+    if (end <= start) continue;
+    const box = span.getBoundingClientRect();
+    const width = Number(span.dataset.w || 0) || box.width;
+    if (!(width > 0) || !(box.height > 0)) continue;
+    const edges = edgesFor(span, layoutKey);
+    const at = (offset: number) => {
+      if (!edges.length || !(box.width > 0)) return offset / content.length;
+      const value = edges[Math.max(0, Math.min(offset, edges.length - 1))];
+      return Math.max(0, Math.min(1, value / box.width));
+    };
+    const left = box.left - pageRect.left;
+    const top = box.top - pageRect.top;
+    const x0 = left + width * at(start);
+    const x1 = left + width * at(end);
+    if (x1 - x0 < 0.4) continue;
+    out.push({
+      x: x0 / pageRect.width,
+      y: top / pageRect.height,
+      w: (x1 - x0) / pageRect.width,
+      h: box.height / pageRect.height,
+    });
+  }
+  return out;
+}
+
+/** 同一行上的框合并成一条，免得一行画出一堆碎条 */
+function mergeRects(rects: HlRect[]): HlRect[] {
+  const rows: HlRect[] = [];
+  for (const rect of [...rects].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    const row = rows.find((item) => {
+      const overlap = Math.min(item.y + item.h, rect.y + rect.h) - Math.max(item.y, rect.y);
+      return overlap > Math.min(item.h, rect.h) * 0.5;
+    });
+    if (!row) {
+      rows.push({ ...rect });
+      continue;
+    }
+    const right = Math.max(row.x + row.w, rect.x + rect.w);
+    const bottom = Math.max(row.y + row.h, rect.y + rect.h);
+    row.x = Math.min(row.x, rect.x);
+    row.y = Math.min(row.y, rect.y);
+    row.w = right - row.x;
+    row.h = bottom - row.y;
+  }
+  return rows;
+}
+
 function ocrRuns(words: OcrWord[], unit: number): PdfLine[] {
   if (!words.length || !(unit > 0)) return [];
   const boxes = words
@@ -235,6 +326,8 @@ export function PdfReader({
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [toolbar, setToolbar] = useState<SelectionState | null>(null);
+  // 自己画的选区（每行一条，贴着原图上的字），浏览器的选区底色是透明的
+  const [selRects, setSelRects] = useState<{ page: number; rect: HlRect }[]>([]);
   const [wordCard, setWordCard] = useState<WordState | null>(null);
   const [hlPop, setHlPop] = useState<{ anchor: Anchor; id: string } | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
@@ -452,25 +545,6 @@ export function PdfReader({
     return () => io.disconnect();
   }, [pages, scale, loadPage]);
 
-  // 文字层是透明的：位置、字号、宽度都只用它自己的量，选中和高亮才贴得住原图。
-  useLayoutEffect(() => {
-    const root = scrollRef.current;
-    if (!root) return;
-    for (const span of Array.from(root.querySelectorAll<HTMLElement>('.pdf-run'))) {
-      span.style.transform = '';
-      span.style.wordSpacing = '';
-      span.style.letterSpacing = '';
-      const target = Number(span.dataset.w || 0);
-      if (!(target > 1)) continue;
-      const natural = span.getBoundingClientRect().width;
-      if (!(natural > 1)) continue;
-      const ratio = target / natural;
-      if (Math.abs(ratio - 1) < 0.006) continue;
-      // 只把这一块横向拉到原宽度，选中框就和原图上的字一样宽
-      span.style.transform = `scaleX(${Math.max(0.5, Math.min(2, ratio))})`;
-    }
-    // 扫描件的文字是识别完才来的，识别结果变了也要重贴一次
-  }, [content, scale, ocrSignature]);
 
   // Ctrl + 滚轮缩放
   useEffect(() => {
@@ -553,6 +627,38 @@ export function PdfReader({
   }, [scale, pages, content]);
 
   // ------------------------------------------------------------ 选区 / 高亮
+  // 浏览器自己不画选区底色（.pdf-lines ::selection 是透明的），这里按「字占整块的比例」
+  // 算出每一行的选框，贴着 PDF 原图上的字画出来，不会和底下的字错开成两层
+  useEffect(() => {
+    const sync = () => {
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.rangeCount) {
+        setSelRects((prev) => (prev.length ? [] : prev));
+        return;
+      }
+      const range = selection.getRangeAt(0);
+      const host = scrollRef.current;
+      if (!host) return;
+      const next: { page: number; rect: HlRect }[] = [];
+      for (const node of Array.from(host.querySelectorAll<HTMLElement>('.pdf-page'))) {
+        let touches = false;
+        try {
+          touches = range.intersectsNode(node);
+        } catch {
+          touches = false;
+        }
+        if (!touches) continue;
+        const pageRect = node.getBoundingClientRect();
+        for (const rect of mergeRects(runRects(node, range, pageRect, String(scale)))) {
+          next.push({ page: Number(node.dataset.page), rect });
+        }
+      }
+      setSelRects(next);
+    };
+    document.addEventListener('selectionchange', sync);
+    return () => document.removeEventListener('selectionchange', sync);
+  }, [scale, content, ocrSignature]);
+
   const handleMouseUp = () => {
     const selection = window.getSelection();
     const text = selection?.toString().replace(/\s+/g, ' ').trim();
@@ -567,61 +673,15 @@ export function PdfReader({
       return;
     }
     const pageRect = pageEl.getBoundingClientRect();
-    const rects: HlRect[] = [];
-    let anchorRect: DOMRect | null = null;
-    // 扫描页上的文字是按识别出来的词框摆的，直接用这些框拼出高亮（按行合并成整条），
-    // 比浏览器给的碎矩形干净，也更贴合识别出来的字
-    const ocrWords = Array.from(pageEl.querySelectorAll<HTMLElement>('.pdf-run'));
-    if (ocrWords.length) {
-      const boxes = ocrWords
-        .filter((el) => {
-          try {
-            return range.intersectsNode(el);
-          } catch {
-            return false;
-          }
-        })
-        .map((el) => el.getBoundingClientRect())
-        .filter((box) => box.width > 0.5 && box.height > 0.5);
-      boxes.sort((a, b) => a.top - b.top || a.left - b.left);
-      const lines: { top: number; bottom: number; left: number; right: number }[] = [];
-      for (const box of boxes) {
-        // 竖直方向重叠过半就算同一行（OCR 给的字框高低不齐）
-        const line = lines.find((item) => {
-          const overlap = Math.min(item.bottom, box.bottom) - Math.max(item.top, box.top);
-          return overlap > Math.min(item.bottom - item.top, box.height) * 0.5;
-        });
-        if (line) {
-          line.left = Math.min(line.left, box.left);
-          line.right = Math.max(line.right, box.right);
-          line.top = Math.min(line.top, box.top);
-          line.bottom = Math.max(line.bottom, box.bottom);
-        } else {
-          lines.push({ top: box.top, bottom: box.bottom, left: box.left, right: box.right });
-        }
-      }
-      for (const line of lines) {
-        const box = new DOMRect(line.left, line.top, line.right - line.left, line.bottom - line.top);
-        rects.push(rectToFraction(box, pageRect));
-        if (!anchorRect) anchorRect = box;
-      }
-    } else {
-      for (const clientRect of Array.from(range.getClientRects())) {
-        if (clientRect.width < 1 || clientRect.height < 1) continue;
-        if (clientRect.bottom < pageRect.top || clientRect.top > pageRect.bottom) continue;
-        const next = rectToFraction(clientRect, pageRect);
-        // 同一行有时会返回两条几乎重合的矩形，去掉重复的那条
-        const duplicate = rects.some(
-          (rect) =>
-            Math.abs(rect.y - next.y) * pageRect.height <= 2 &&
-            Math.abs(rect.x - next.x) * pageRect.width <= 2 &&
-            Math.abs(rect.w - next.w) * pageRect.width <= 3
-        );
-        if (duplicate) continue;
-        rects.push(next);
-        if (!anchorRect) anchorRect = clientRect;
-      }
-    }
+    const rects = mergeRects(runRects(pageEl, range, pageRect, String(scale)));
+    const anchorRect = rects.length
+      ? new DOMRect(
+          pageRect.left + rects[0].x * pageRect.width,
+          pageRect.top + rects[0].y * pageRect.height,
+          rects[0].w * pageRect.width,
+          rects[0].h * pageRect.height
+        )
+      : null;
     if (!rects.length || !anchorRect) {
       setToolbar(null);
       return;
@@ -857,6 +917,22 @@ export function PdfReader({
                       />
                     ))
                   )}
+                </div>
+                <div className="pdf-sel-layer">
+                  {selRects
+                    .filter((item) => item.page === entry.index)
+                    .map((item, i) => (
+                      <div
+                        key={`sel-${i}`}
+                        className="pdf-sel"
+                        style={{
+                          left: `${item.rect.x * 100}%`,
+                          top: `${item.rect.y * 100}%`,
+                          width: `${item.rect.w * 100}%`,
+                          height: `${item.rect.h * 100}%`,
+                        }}
+                      />
+                    ))}
                 </div>
                 <div className="pdf-lines">
                   {textLines.map((line, i) => {

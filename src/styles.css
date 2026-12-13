@@ -3254,8 +3254,22 @@ kbd {
   color: transparent;
 }
 
+/* 浏览器自己的选区底色关掉：选区由 .pdf-sel-layer 按 PDF 原字位置画，避免和底图错开成两层 */
 .pdf-lines ::selection {
-  background: rgba(120, 160, 210, 0.32);
+  background: transparent;
+}
+
+.pdf-sel-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.pdf-sel-layer .pdf-sel {
+  position: absolute;
+  border-radius: 1px;
+  background: rgba(120, 160, 210, 0.3);
 }
 
 .pdf-hl-layer {
