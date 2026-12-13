@@ -13,8 +13,6 @@ import { api } from '../lib/api';
 import {
   baselineOffset,
   openPdf,
-  pageHasImages,
-  pageImageCoverage,
   pageRuns,
   pageSize,
   renderPageCanvas,
@@ -43,8 +41,6 @@ import {
 const COLORS: HighlightColor[] = ['ochre', 'sage', 'sky', 'rose'];
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
-// 一页里位图铺满这个比例以上，就当这一页是扫描件（只有文字、没有扫描图）
-const SCAN_PAGE_COVERAGE = 0.72;
 /** 跟正文一致的字体栈，PDF 按行复刻时用 */
 const PDF_FONT = "var(--font-read)";
 
@@ -246,7 +242,6 @@ export function PdfReader({
   const loadingRef = useRef<Set<number>>(new Set());
   const doneRef = useRef<Set<string>>(new Set());
   const linesCache = useRef<Map<number, PdfLine[]>>(new Map());
-  const imageCache = useRef<Map<number, boolean>>(new Map());
   const anchorRef = useRef<{ page: number; offset: number } | null>(null);
   const restoredScaleRef = useRef(0);
   const [ocr, setOcr] = useState<Record<number, OcrState>>({});
@@ -273,7 +268,6 @@ export function PdfReader({
     setContent({});
     setPages([]);
     linesCache.current.clear();
-    imageCache.current.clear();
     loadingRef.current.clear();
     (async () => {
       try {
@@ -325,20 +319,9 @@ export function PdfReader({
   }, [pages, width, zoom]);
 
   // -------------------------------------------------------------- 扫描件 OCR
-  // 没有文字层的页：把这一页按 2000 像素宽重画一次，交给主进程离线识别。
-  // 识别出来的词直接当正文显示（不显示扫描图），所以扫描件也能选中、查词、朗读、加高亮。
-  // 一个字都没认出来（或者识别失败）才退回显示扫描图，免得整页空白。
-  const showScanImage = useCallback(async (entry: PageEntry) => {
-    try {
-      const rendered = await renderPageCanvas(entry.page, scaleRef.current, []);
-      setContent((prev) => ({
-        ...prev,
-        [entry.index]: { lines: prev[entry.index]?.lines || [], canvas: rendered.canvas, canvasScale: scaleRef.current },
-      }));
-    } catch {
-      // 位图也画不出来就留着空白页
-    }
-  }, []);
+  // 没有文字层的页（图片扫描）：把这一页按 2000 像素宽重画一次，交给主进程离线识别，
+  // 识别出来的词按位置铺成一层透明文字，于是扫描件也能选中、查词、朗读、加高亮。
+  // 页面上看到的仍然是 PDF 原样的那张图，不会被改写。
 
   const runOcr = useCallback(
     async (entry: PageEntry) => {
@@ -372,18 +355,16 @@ export function PdfReader({
             height: result.height || shot.height,
           },
         }));
-        if (!words.length) void showScanImage(entry);
       } catch (err) {
         setOcr((prev) => ({
           ...prev,
           [entry.index]: { status: 'error', words: [], width: 0, height: 0, error: (err as Error).message },
         }));
-        void showScanImage(entry);
       } finally {
         ocrRef.current.delete(entry.index);
       }
     },
-    [article.id, settings.ocrLang, settings.ocrWidth, showScanImage]
+    [article.id, settings.ocrLang, settings.ocrWidth]
   );
 
   // 换识别语言：丢掉这一轮的识别结果，可见页重新识一遍（主进程的缓存按语言分开存）
@@ -410,24 +391,9 @@ export function PdfReader({
           lines = await pageRuns(entry.page);
           linesCache.current.set(entry.index, lines);
         }
-        let images = imageCache.current.get(entry.index);
-        if (images === undefined) {
-          if (!lines.length) {
-            // 没有文字层的页就是纯扫描图，整页图要留着（识别不出来时兜底显示）
-            images = true;
-          } else {
-            // 整页是一张图 = 扫描页。这种页不画扫描图，只按原来的位置摆文字，
-            // 于是「原文的排版还在」而「扫描件的纸面、脏点、字体」都不会出现。
-            const cover = await pageImageCoverage(entry.page);
-            images = cover < SCAN_PAGE_COVERAGE && (await pageHasImages(entry.page));
-          }
-          imageCache.current.set(entry.index, images);
-        }
-        let canvas: HTMLCanvasElement | undefined;
-        if (lines.length && images) {
-          const rendered = await renderPageCanvas(entry.page, scale, lines);
-          canvas = rendered.canvas;
-        }
+        // 每页都整页画出来：PDF 里长什么样就是什么样（字体、括号、横线、表格线都在）
+        const rendered = await renderPageCanvas(entry.page, scale);
+        const canvas: HTMLCanvasElement | undefined = rendered.canvas;
         doneRef.current.add(key);
         setContent((prev) => ({ ...prev, [entry.index]: { lines, canvas, canvasScale: scale } }));
         if (!lines.length) void runOcr(entry);
@@ -441,6 +407,7 @@ export function PdfReader({
   );
 
   // 缩小/放大后位图要按新尺寸重画（文字部分不用，按行重排即可）
+  const keptRef = useRef(0);
   const scaleRef = useRef(scale);
   useEffect(() => {
     if (scaleRef.current === scale) return;
@@ -485,9 +452,7 @@ export function PdfReader({
     return () => io.disconnect();
   }, [pages, scale, loadPage]);
 
-  // 每一块文字都摆回 PDF 给的位置，横向也贴回 PDF 给的原宽度：
-  // 位置是准的，宽度差多少就只把这一块横向缩一点点（字形略宽略窄，看不出走样），
-  // 这样块与块之间不会出现被撑开的缝，整页跟原 PDF 的版面一一对上。
+  // 文字层是透明的：位置、字号、宽度都只用它自己的量，选中和高亮才贴得住原图。
   useLayoutEffect(() => {
     const root = scrollRef.current;
     if (!root) return;
@@ -501,21 +466,8 @@ export function PdfReader({
       if (!(natural > 1)) continue;
       const ratio = target / natural;
       if (Math.abs(ratio - 1) < 0.006) continue;
-      const text = span.textContent || '';
-      const chars = [...text];
-      const cjkCount = chars.filter((ch) => CJK_CHAR.test(ch)).length;
-      const latinCount = chars.length - cjkCount;
-      const fontSize = parseFloat(span.style.fontSize) || 16;
-      // 纯中文块（含加宽字距的标题）：摊成字距，字形不变形，也不会挤到邻居身上
-      if (cjkCount >= 2 && latinCount === 0) {
-        const perChar = (target - natural) / chars.length;
-        if (Math.abs(perChar) <= fontSize * 0.6) {
-          span.style.letterSpacing = `${perChar}px`;
-          continue;
-        }
-      }
-      const clamped = Math.max(0.72, Math.min(1.3, ratio));
-      span.style.transform = `scaleX(${clamped})`;
+      // 只把这一块横向拉到原宽度，选中框就和原图上的字一样宽
+      span.style.transform = `scaleX(${Math.max(0.5, Math.min(2, ratio))})`;
     }
     // 扫描件的文字是识别完才来的，识别结果变了也要重贴一次
   }, [content, scale, ocrSignature]);
@@ -552,6 +504,26 @@ export function PdfReader({
       }
     }
     setCurrent(visible);
+    // 整页位图挺占内存：只留住当前页前后两页，滚远了就丢掉，滚回来再画（一页约 50ms）
+    if (Math.abs(visible - 1 - keptRef.current) >= 2) {
+      keptRef.current = visible - 1;
+      setContent((prev) => {
+        let changed = false;
+        const next: Record<number, PageContent> = {};
+        for (const [key, value] of Object.entries(prev)) {
+          const index = Number(key);
+          if (value.canvas && Math.abs(index - (visible - 1)) > 2) {
+            next[index] = { ...value, canvas: undefined, canvasScale: 0 };
+            changed = true;
+          } else {
+            next[index] = value;
+          }
+        }
+        if (!changed) return prev;
+        doneRef.current.clear();
+        return next;
+      });
+    }
     // 记住「哪一页的哪个位置」贴在视口顶部：面板开关、缩放都会改变页面尺寸，
     // 靠这个锚点把阅读位置放回原处，否则一开翻译面板就跑别处去了
     for (const node of el.querySelectorAll<HTMLElement>('.pdf-page')) {
@@ -597,9 +569,9 @@ export function PdfReader({
     const pageRect = pageEl.getBoundingClientRect();
     const rects: HlRect[] = [];
     let anchorRect: DOMRect | null = null;
-    // 扫描件上每个词是一个固定框，直接用这些框拼出高亮（按行合并成整条），
+    // 扫描页上的文字是按识别出来的词框摆的，直接用这些框拼出高亮（按行合并成整条），
     // 比浏览器给的碎矩形干净，也更贴合识别出来的字
-    const ocrWords = Array.from(pageEl.querySelectorAll<HTMLElement>('.pdf-run-ocr'));
+    const ocrWords = Array.from(pageEl.querySelectorAll<HTMLElement>('.pdf-run'));
     if (ocrWords.length) {
       const boxes = ocrWords
         .filter((el) => {
@@ -853,7 +825,6 @@ export function PdfReader({
               : scanned?.status === 'done' && scanned.width > 0
                 ? ocrRuns(scanned.words, entry.width / scanned.width)
                 : [];
-            const isOcrText = !lines.length && textLines.length > 0;
             const marks = highlightsByPage.get(entry.index) || [];
             return (
               <div
@@ -894,7 +865,7 @@ export function PdfReader({
                     return (
                       <Fragment key={`${entry.index}-${i}`}>
                         <span
-                          className={`pdf-run${isOcrText ? ' pdf-run-ocr' : ''}`}
+                          className="pdf-run"
                           data-w={Math.round(line.width * scale)}
                           style={{
                             left: line.left * scale,

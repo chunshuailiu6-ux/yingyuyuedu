@@ -309,105 +309,16 @@ function orderIntoColumns<T extends { left: number; baseline: number; width: num
   return [...left.sort(cmp), ...right.sort(cmp)];
 }
 
-const IMAGE_OPS = new Set([
-  'paintImageXObject',
-  'paintImageXObjectRepeat',
-  'paintInlineImageXObject',
-  'paintJpegXObject',
-  'paintImageMaskXObject',
-  'paintImageMaskXObjectGroup',
-  'paintImageMaskXObjectRepeat',
-]);
-
 /**
- * 这一页被位图占了多少（0~1）。
- * 扫描件是「一整页一张图 + 一层看不见的 OCR 文字」，这种页面在阅读页里
- * 看着就是扫描件本身；量出图片覆盖面积就知道该不该把它整本转成正文。
- */
-export async function pageImageCoverage(page: PdfPage): Promise<number> {
-  try {
-    const { fnArray, argsArray } = await page.getOperatorList();
-    const view = page.view as number[];
-    const pageArea = Math.abs((view[2] - view[0]) * (view[3] - view[1])) || 1;
-    const imageCodes = new Set(
-      [...IMAGE_OPS].map((name) => OPS[name]).filter((code) => typeof code === 'number')
-    );
-    const transformCode = OPS.transform;
-    const saveCode = OPS.save;
-    const restoreCode = OPS.restore;
-    const identity = () => [1, 0, 0, 1, 0, 0];
-    const multiply = (m: number[], n: number[]) => [
-      m[0] * n[0] + m[2] * n[1],
-      m[1] * n[0] + m[3] * n[1],
-      m[0] * n[2] + m[2] * n[3],
-      m[1] * n[2] + m[3] * n[3],
-      m[0] * n[4] + m[2] * n[5] + m[4],
-      m[1] * n[4] + m[3] * n[5] + m[5],
-    ];
-    let ctm = identity();
-    const stack: number[][] = [];
-    let covered = 0;
-    for (let i = 0; i < fnArray.length; i += 1) {
-      const fn = fnArray[i];
-      const args = argsArray[i] as unknown[];
-      if (fn === saveCode) {
-        stack.push(ctm);
-      } else if (fn === restoreCode) {
-        ctm = stack.pop() || identity();
-      } else if (fn === transformCode) {
-        ctm = multiply(ctm, args as number[]);
-      } else if (imageCodes.has(fn)) {
-        // 图片画在单位正方形里，乘上当前变换就是它在页面上的框
-        const x0 = ctm[4];
-        const y0 = ctm[5];
-        const x1 = ctm[0] + ctm[2] + ctm[4];
-        const y1 = ctm[1] + ctm[3] + ctm[5];
-        const width = Math.abs(x1 - x0);
-        const height = Math.abs(y1 - y0);
-        covered += (width * height) / pageArea;
-      }
-    }
-    return Math.max(0, Math.min(1, covered));
-  } catch {
-    return 0;
-  }
-}
-
-/** 这一页有没有图片（有的话位图底子要留着，图不能丢） */
-export async function pageHasImages(page: PdfPage): Promise<boolean> {
-  try {
-    const ops = await page.getOperatorList();
-    const imageOps = new Set(
-      [
-        'paintImageXObject',
-        'paintImageXObjectRepeat',
-        'paintInlineImageXObject',
-        'paintImageMaskXObject',
-        'paintImageMaskXObjectGroup',
-        'paintImageMaskXObjectRepeat',
-        'paintJpegXObject',
-        'paintSolidColorImageMask',
-      ]
-        .map((name) => OPS[name])
-        .filter((value): value is number => typeof value === 'number')
-    );
-    return ops.fnArray.some((fn) => imageOps.has(fn));
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 位图兜底：扫描件（没有文字层）只能整页画出来；
- * 有插图的页面也画一层，但把文字处用背景色抹掉，免得跟上面的真文字叠出重影。
+ * 整页按 PDF 原样画出来：字、括号、横线、表格线、图、底色都在这一层。
+ * 上面的文字层是透明的，只负责选中、查词、高亮、翻译——图像本身永不被改写。
  */
 export async function renderPageCanvas(
   page: PdfPage,
-  scale: number,
-  eraseLines: PdfLine[] = []
+  scale: number
 ): Promise<{ canvas: HTMLCanvasElement; width: number; height: number }> {
   const viewport = page.getViewport({ scale });
-  const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(viewport.width * dpr);
   canvas.height = Math.round(viewport.height * dpr);
@@ -415,49 +326,13 @@ export async function renderPageCanvas(
   canvas.style.height = `${viewport.height}px`;
   const ctx = canvas.getContext('2d');
   if (!ctx) return { canvas, width: viewport.width, height: viewport.height };
+  // 整页原样画出来：字、括号、横线、表格线、图、底色都在里面，
+  // 我们自己的功能全部挂在上层那层透明文字上，绝不动这一张图
   await page.render({
     canvasContext: ctx,
     viewport,
     transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0],
   }).promise;
-
-  if (eraseLines.length) {
-    // 采样页面底色，把 PDF 画出来的字盖掉（图上还有记号、表格线，不能整页丢）
-    const sample = (x: number, y: number) => {
-      const data = ctx.getImageData(
-        Math.max(0, Math.min(canvas.width - 1, Math.round(x * dpr))),
-        Math.max(0, Math.min(canvas.height - 1, Math.round(y * dpr))),
-        1,
-        1
-      ).data;
-      return [data[0], data[1], data[2]] as const;
-    };
-    const corners = [
-      sample(4, 4),
-      sample(viewport.width - 5, 4),
-      sample(4, viewport.height - 5),
-      sample(viewport.width - 5, viewport.height - 5),
-    ];
-    const bg = `rgb(${Math.round(corners.reduce((s, c) => s + c[0], 0) / 4)},${Math.round(
-      corners.reduce((s, c) => s + c[1], 0) / 4
-    )},${Math.round(corners.reduce((s, c) => s + c[2], 0) / 4)})`;
-    ctx.save();
-    // 渲染时用过 dpr 变换，抹字必须回到设备像素坐标系，否则会抹到别处
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = bg;
-    for (const line of eraseLines) {
-      const top = (line.baseline - line.fontSize * 0.92) * scale;
-      const height = line.fontSize * 1.18 * scale;
-      ctx.fillRect(
-        Math.max(0, line.left * scale - 1) * dpr,
-        Math.max(0, top - 1) * dpr,
-        (line.width * scale + 4) * dpr,
-        (height + 2) * dpr
-      );
-    }
-    ctx.restore();
-  }
-
   return { canvas, width: viewport.width, height: viewport.height };
 }
 
@@ -507,6 +382,5 @@ if (typeof window !== 'undefined') {
     pageLines,
     pageRuns,
     pageSize,
-    pageImageCoverage,
-  };
+    };
 }

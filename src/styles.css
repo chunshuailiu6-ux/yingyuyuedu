@@ -3237,7 +3237,8 @@ kbd {
   inset: 0;
   overflow: hidden;
   line-height: 1;
-  color: var(--ink);
+  /* 透明交互层：看到的字来自下面那张 PDF 原图，这层只负责选中、查词、定位 */
+  color: transparent;
 }
 
 .pdf-run {
@@ -3250,10 +3251,11 @@ kbd {
   font-variant-ligatures: none;
   user-select: text;
   cursor: text;
+  color: transparent;
 }
 
 .pdf-lines ::selection {
-  background: rgba(120, 160, 210, 0.35);
+  background: rgba(120, 160, 210, 0.32);
 }
 
 .pdf-hl-layer {
