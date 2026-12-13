@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld('margin', {
 
   exportFavorites: (format) => ipcRenderer.invoke('favorites:export', { format }),
   pdfData: (id) => ipcRenderer.invoke('pdf:data', id),
+  pdfAsset: (payload) => ipcRenderer.invoke('pdf:asset', payload),
+  ocrPage: (payload) => ipcRenderer.invoke('ocr:page', payload),
   openBackup: () => ipcRenderer.invoke('backup:open'),
   backupNow: () => ipcRenderer.invoke('backup:now'),
   restoreBackup: () => ipcRenderer.invoke('backup:restore'),

@@ -8,6 +8,7 @@ const { Store, DEFAULT_SETTINGS } = require('./store');
 const translate = require('./translate');
 const { extractPdf } = require('./pdf-text');
 const backup = require('./backup');
+const ocr = require('./ocr');
 
 const isDev = process.env.MARGIN_DEV === '1';
 const DEV_URL = process.env.MARGIN_DEV_URL || 'http://localhost:5173';
@@ -54,6 +55,50 @@ function pdfDir() {
   const dir = path.join(app.getPath('userData'), 'data', 'pdfs');
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+// 扫描件的 OCR 结果：一篇文章一个文件，按页存词和词框
+const backfilled = new Set();
+
+/**
+ * 老版本因为缺 CMap 没提出文字的 PDF（章节目录里字数是 0），打开时补一次正文。
+ * 只补空着的，补失败就算了 —— 显示本来就不靠这份文字。
+ */
+async function backfillPdfText(articleId, file, source) {
+  if (backfilled.has(articleId)) return;
+  backfilled.add(articleId);
+  try {
+    const parsed = await extractPdf(file, { fileName: source || path.basename(file), allowEmpty: true });
+    if (!parsed.paragraphs || !parsed.paragraphs.length) return;
+    const article = store && store.getArticle(articleId);
+    if (!article || (article.paragraphs || []).length) return;
+    store.updateArticle(articleId, { paragraphs: parsed.paragraphs, pages: parsed.pages || article.pages });
+  } catch {
+    /* 补不出来就算了 */
+  }
+}
+function ocrCachePath(articleId) {
+  const dir = path.join(app.getPath('userData'), 'data', 'ocr');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, `${path.basename(String(articleId))}.json`);
+}
+
+function readOcrCache(articleId) {
+  try {
+    const raw = fs.readFileSync(ocrCachePath(articleId), 'utf8');
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeOcrCache(articleId, cache) {
+  try {
+    fs.writeFileSync(ocrCachePath(articleId), JSON.stringify(cache));
+  } catch {
+    /* 缓存写不进去不影响这次识别 */
+  }
 }
 
 async function readImport(filePath) {
@@ -180,13 +225,20 @@ function registerIpc() {
   ipcMain.handle('articles:delete', (_e, id) => {
     const article = store.getArticle(id);
     const done = store.deleteArticle(id);
-    // 顺带清掉属于这篇文章的 PDF 副本
+    // 顺带清掉属于这篇文章的 PDF 副本和 OCR 结果
     if (done && article && article.pdfFile) {
       const file = path.join(pdfDir(), path.basename(article.pdfFile));
       try {
         fs.unlinkSync(file);
       } catch {
         /* 已经不在了 */
+      }
+    }
+    if (done) {
+      try {
+        fs.rmSync(ocrCachePath(id), { force: true });
+      } catch {
+        /* 没有就算了 */
       }
     }
     return done;
@@ -199,7 +251,52 @@ function registerIpc() {
     const file = path.join(pdfDir(), path.basename(article.pdfFile));
     try {
       const buf = fs.readFileSync(file);
+      // 早先因为缺 CMap 没提出文字的 PDF（看着像扫描件），打开时补一次
+      if (!(article.paragraphs || []).length) backfillPdfText(id, file, article.source || '');
       return { data: new Uint8Array(buf), size: buf.length, name: article.source || 'article.pdf' };
+    } catch (err) {
+      return { error: err.message };
+    }
+  });
+
+  // pdf.js 解析中文 PDF 需要 CMap（字形码→文字）和标准字体文件，渲染进程按名字来取。
+  // 这些文件在 asar 里，只允许取这两个目录下的文件名，别的一律不给。
+  ipcMain.handle('pdf:asset', (_e, payload) => {
+    const { kind, name } = payload || {};
+    const dirName = kind === 'cmaps' ? 'cmaps' : kind === 'standard_fonts' ? 'standard_fonts' : null;
+    if (!dirName || !name) return null;
+    const base = path.basename(String(name));
+    if (!/^[A-Za-z0-9_\-.]+$/.test(base)) return null;
+    try {
+      const pkg = require.resolve('pdfjs-dist/package.json');
+      const dir = path.join(path.dirname(pkg), dirName);
+      // pdf.js 传的是不带后缀的 CMap 名（GBK-EUC-H），文件其实是 .bcmap
+      const candidates = base.includes('.') ? [base] : [`${base}.bcmap`, base];
+      for (const candidate of candidates) {
+        const file = path.join(dir, candidate);
+        if (fs.existsSync(file)) return new Uint8Array(fs.readFileSync(file));
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+  // 扫描件（没有文字层）按页做离线 OCR：渲染进程把这一页的位图发过来，
+  // 主进程识别出词和词框，结果按文章缓存到 data/ocr/<id>.json，下次打开直接用。
+  ipcMain.handle('ocr:page', async (_e, payload) => {
+    const { articleId, page, image, lang, width, height } = payload || {};
+    if (!articleId || typeof page !== 'number' || !image) return { error: '缺少参数' };
+    const cache = readOcrCache(articleId);
+    const wanted = lang || 'eng';
+    const cached = cache.pages?.[page];
+    // 换了识别语言就重新识别，别把英文包的结果当成中文用
+    if (cached && cached.words && (cached.lang || 'eng') === wanted) return { ...cached, cached: true };
+    try {
+      const result = await ocr.recognize(Buffer.from(image), wanted);
+      const entry = { words: result.words, width: width || 0, height: height || 0, ms: result.ms, lang: wanted };
+      cache.pages = { ...(cache.pages || {}), [page]: entry };
+      writeOcrCache(articleId, cache);
+      return { ...entry, cached: false };
     } catch (err) {
       return { error: err.message };
     }

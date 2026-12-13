@@ -11,7 +11,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const { pathToFileURL } = require('url');
 
 let pdfjsLib = null;
 
@@ -274,7 +273,7 @@ async function extractPdf(filePath, options = {}) {
       useSystemFonts: false,
       disableFontFace: true,
       standardFontDataUrl: pdfjsAssetDir('standard_fonts'),
-      cMapUrl: pathToFileURL(pdfjsAssetDir('cmaps')).href,
+      cMapUrl: pdfjsAssetDir('cmaps'),
       cMapPacked: true,
       verbosity: 0,
     }).promise;

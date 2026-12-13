@@ -148,6 +148,8 @@ function createPreviewApi(): NativeApi {
     importFiles: async () => [],
     readDropped: async () => [],
     pdfData: async () => null,
+    pdfAsset: async () => null,
+    ocrPage: async () => ({ error: '浏览器预览模式不能识别扫描件' }),
     pathForFile: () => '',
     openBackup: async () => '',
     backupNow: async () => ({ dir: '', snapshots: 0, latest: '', created: null }),

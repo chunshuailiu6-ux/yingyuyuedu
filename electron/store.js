@@ -53,6 +53,8 @@ const DEFAULT_SETTINGS = {
   hoverLookup: false,
   bilingual: true,
   ttsRate: 0.92,
+  ocrLang: 'eng',
+  ocrWidth: 2000,
   ai: {
     enabled: false,
     baseUrl: 'https://api.deepseek.com/v1',

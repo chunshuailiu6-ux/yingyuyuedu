@@ -2,6 +2,7 @@ import * as pdfjs from 'pdfjs-dist';
 // 用 blob URL 注册 worker：打包后页面是 file://，直接指向 file:// 的 worker 会被拦，
 // 内联成 blob 就与页面同源了。只有第一次打开 PDF 时才会创建。
 import workerSource from 'pdfjs-dist/build/pdf.worker.min.js?raw';
+import { api } from './api';
 
 export type PdfDoc = pdfjs.PDFDocumentProxy;
 export type PdfPage = pdfjs.PDFPageProxy;
@@ -21,9 +22,36 @@ function ensureWorker() {
   workerReady = true;
 }
 
+/**
+ * 中文 PDF 常用 CID 字体，得靠 CMap 才能把字形码翻成文字；拿不到 CMap 会整页一个字都读不出来
+ * （看着像扫描件，其实是缺字典）。CMap 和标准字体都从主进程的 asar 里按需取，不用走网络。
+ */
+class IpcCMapReader {
+  async fetch(data: { name: string }) {
+    const bytes = await api.pdfAsset({ kind: 'cmaps', name: data.name });
+    if (!bytes) throw new Error(`缺少 CMap：${data.name}`);
+    // compressionType 1 = 二进制打包的 .bcmap
+    return { cMapData: bytes, compressionType: 1 };
+  }
+}
+
+class IpcStandardFontReader {
+  async fetch(data: { filename: string }) {
+    const bytes = await api.pdfAsset({ kind: 'standard_fonts', name: data.filename });
+    if (!bytes) throw new Error(`缺少标准字体：${data.filename}`);
+    return bytes;
+  }
+}
+
 export async function openPdf(data: Uint8Array): Promise<PdfDoc> {
   ensureWorker();
-  return pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: true }).promise;
+  return pdfjs.getDocument({
+    data,
+    isEvalSupported: false,
+    useSystemFonts: true,
+    CMapReaderFactory: IpcCMapReader as never,
+    StandardFontDataFactory: IpcStandardFontReader as never,
+  }).promise;
 }
 
 export function pageSize(page: PdfPage): { width: number; height: number } {
@@ -308,6 +336,28 @@ export async function renderPageCanvas(
   return { canvas, width: viewport.width, height: viewport.height };
 }
 
+/**
+ * 扫描件要 OCR，位图得比屏幕上的清楚。这里单独按固定宽度重画一次（纵向不超过 2600 像素），
+ * 识别出来的坐标换算回 PDF 单位时用 width 做比例。
+ */
+export async function renderPageForOcr(
+  page: PdfPage,
+  targetWidth = 2000
+): Promise<{ canvas: HTMLCanvasElement; width: number; height: number; scale: number }> {
+  const base = page.getViewport({ scale: 1 });
+  const wanted = Math.min(2600 / base.height, Math.max(1, targetWidth / base.width));
+  const viewport = page.getViewport({ scale: wanted });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(viewport.width);
+  canvas.height = Math.round(viewport.height);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { canvas, width: canvas.width, height: canvas.height, scale: wanted };
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport }).promise;
+  return { canvas, width: canvas.width, height: canvas.height, scale: wanted };
+}
+
 /** 用当前字体量一次「基线到行盒顶部」的距离，保证文字落在 PDF 的基线上 */
 let metricCtx: CanvasRenderingContext2D | null = null;
 
@@ -323,4 +373,9 @@ export function baselineOffset(fontSize: number, fontFamily: string): number {
   const descent = metrics.fontBoundingBoxDescent ?? fontSize * 0.2;
   // line-height: 1 时，半个行距 + 上沿就是基线位置
   return (fontSize - (ascent + descent)) / 2 + ascent;
+}
+
+// 调试用：探针里能直接摸到解析函数（打包后也不影响功能）
+if (typeof window !== 'undefined') {
+  (window as unknown as Record<string, unknown>).__marginPdf = { openPdf, pageLines, pageSize };
 }

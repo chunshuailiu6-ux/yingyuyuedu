@@ -3344,6 +3344,42 @@ kbd {
   color: var(--ink);
 }
 
+/* 扫描件：扫描图上面盖一层透明的真文字，选中框正好压在扫描字上 */
+.pdf-ocr {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+
+.pdf-ocr-word {
+  position: absolute;
+  color: transparent;
+  background: transparent;
+  white-space: pre;
+  overflow: hidden;
+  line-height: 1;
+  user-select: text;
+  cursor: text;
+}
+
+.pdf-ocr-badge {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 3;
+  font-size: 11px;
+  line-height: 1;
+  padding: 5px 9px;
+  border-radius: 10px;
+  color: var(--ink-3);
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  border: 1px solid var(--line-2);
+}
+
+.pdf-ocr-badge.is-error {
+  color: var(--vermilion);
+}
+
 /* 行与行之间的分隔：零宽不可见，只为让跨行选中带上空格 */
 .pdf-gap {
   font-size: 0;

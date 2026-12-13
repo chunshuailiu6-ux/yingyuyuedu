@@ -1,0 +1,6 @@
+﻿# 大件测试素材（扫描件）不入库：需要时用 scripts/make-scan-fixture.py、scripts/make-cn-scan.py 重新生成
+scanned.pdf
+scan-page1.png
+scan-page2.png
+cn-scanned.pdf
+cn-scan.png

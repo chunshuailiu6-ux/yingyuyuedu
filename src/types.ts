@@ -120,6 +120,10 @@ export interface Settings {
   hoverLookup: boolean;
   bilingual: boolean;
   ttsRate: number;
+  /** 扫描件识别用的语言包：eng 或 eng+chi_sim */
+  ocrLang?: string;
+  /** 扫描件识别时把页面重画到多宽（像素），越大越准也越慢 */
+  ocrWidth?: number;
   ai: {
     enabled: boolean;
     baseUrl: string;
@@ -151,6 +155,24 @@ export interface ImportedFile {
   /** pdf: 原件已复制进数据目录，阅读页按原样渲染 */
   kind?: ArticleKind;
   pdfFile?: string;
+  error?: string;
+}
+
+export interface OcrWord {
+  text: string;
+  /** 位图里的像素框 */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface OcrPageResult {
+  words?: OcrWord[];
+  width?: number;
+  height?: number;
+  ms?: number;
+  cached?: boolean;
   error?: string;
 }
 
@@ -190,6 +212,17 @@ export interface NativeApi {
   readDropped(paths: string[]): Promise<ImportedFile[]>;
   /** PDF 原件字节，阅读页按原样渲染 */
   pdfData(id: string): Promise<{ data?: Uint8Array; size?: number; name?: string; error?: string } | null>;
+  /** pdf.js 要用的 CMap / 标准字体文件（打包后在 asar 里，按名字取） */
+  pdfAsset(payload: { kind: 'cmaps' | 'standard_fonts'; name: string }): Promise<Uint8Array | null>;
+  /** 扫描件按页离线识别：传这一页的位图，拿回词和词框（已识别过的走本地缓存） */
+  ocrPage(payload: {
+    articleId: string;
+    page: number;
+    image: Uint8Array;
+    width: number;
+    height: number;
+    lang?: string;
+  }): Promise<OcrPageResult>;
   pathForFile(file: File): string;
   openBackup(): Promise<string>;
   backupNow(): Promise<{ dir: string; snapshots: number; latest: string; created: string | null }>;
