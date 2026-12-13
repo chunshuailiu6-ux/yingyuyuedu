@@ -2,6 +2,14 @@ export type HighlightColor = 'ochre' | 'sage' | 'sky' | 'rose';
 
 export type LookupKind = 'word' | 'phrase' | 'sentence';
 
+/** PDF 上的高亮按「页内相对坐标」保存，缩放/换窗口都不会跑位 */
+export interface HlRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface Highlight {
   id: string;
   pi: number;
@@ -11,12 +19,20 @@ export interface Highlight {
   text: string;
   note?: string;
   createdAt: number;
+  /** PDF 原文：第几页（从 0 开始）与高亮矩形（0~1 的比例） */
+  page?: number;
+  rects?: HlRect[];
 }
+
+export type ArticleKind = 'text' | 'pdf';
 
 export interface Article {
   id: string;
   title: string;
   source: string;
+  /** pdf: 阅读页按 PDF 原样显示；text: 重排成一句英文一句中文 */
+  kind?: ArticleKind;
+  pdfFile?: string;
   createdAt: number;
   updatedAt: number;
   lastOpenedAt: number;
@@ -33,6 +49,7 @@ export interface ArticleMeta {
   id: string;
   title: string;
   source: string;
+  kind?: ArticleKind;
   createdAt: number;
   updatedAt: number;
   lastOpenedAt: number;
@@ -131,6 +148,9 @@ export interface ImportedFile {
   paragraphs?: string[];
   title?: string;
   pages?: number;
+  /** pdf: 原件已复制进数据目录，阅读页按原样渲染 */
+  kind?: ArticleKind;
+  pdfFile?: string;
   error?: string;
 }
 
@@ -146,6 +166,8 @@ export interface NativeApi {
       translations?: string[];
       source?: string;
       pages?: number;
+      kind?: ArticleKind;
+      pdfFile?: string;
     }): Promise<Article>;
     update(id: string, patch: Partial<Article>): Promise<Article | null>;
     remove(id: string): Promise<boolean>;
@@ -166,6 +188,8 @@ export interface NativeApi {
   clearCache(): Promise<boolean>;
   importFiles(): Promise<ImportedFile[]>;
   readDropped(paths: string[]): Promise<ImportedFile[]>;
+  /** PDF 原件字节，阅读页按原样渲染 */
+  pdfData(id: string): Promise<{ data?: Uint8Array; size?: number; name?: string; error?: string } | null>;
   pathForFile(file: File): string;
   openBackup(): Promise<string>;
   backupNow(): Promise<{ dir: string; snapshots: number; latest: string; created: string | null }>;

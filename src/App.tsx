@@ -19,6 +19,7 @@ import { TitleBar } from './components/TitleBar';
 import { Rail, type ViewName } from './components/Rail';
 import { Library } from './components/Library';
 import { Reader } from './components/Reader';
+import { PdfReader } from './components/PdfReader';
 import { Inspector, type Lookup } from './components/Inspector';
 import { FavoritesView } from './components/FavoritesView';
 import { NotesView } from './components/NotesView';
@@ -365,12 +366,14 @@ export default function App() {
       let lastId = '';
       let pdfPages = 0;
       for (const file of files) {
-        if (file.error || (!file.text && !(file.paragraphs && file.paragraphs.length))) {
+        // PDF 按原样显示，扫描件没有文字也能导入
+        const allowEmpty = file.kind === 'pdf';
+        if (file.error || (!file.text && !(file.paragraphs && file.paragraphs.length) && !allowEmpty)) {
           pushToast(`${file.name}：${file.error || '读取失败'}`, 'error');
           continue;
         }
-        const { title, paragraphs, translations } = fileToParagraphs(file);
-        if (!paragraphs.length) {
+        const { title, paragraphs, translations } = fileToParagraphs(file, { raw: file.kind === 'pdf' });
+        if (!paragraphs.length && !allowEmpty) {
           pushToast(`${file.name}：没有找到文本内容`, 'error');
           continue;
         }
@@ -380,6 +383,8 @@ export default function App() {
           translations,
           source: file.name,
           pages: file.pages,
+          kind: file.kind,
+          pdfFile: file.pdfFile,
         });
         if (file.pages) pdfPages = file.pages;
         count += 1;
@@ -571,30 +576,57 @@ export default function App() {
 
           {isReader && current && (
             <div className="reader-wrap">
-              <Reader
-                article={current}
-                settings={settings}
-                favoriteTerms={favoriteTerms}
-                focusHighlightId={focusHl}
-                inspectorOpen={inspectorOpen}
-                onBack={() => {
-                  setView({ name: 'library' });
-                  refreshArticles();
-                }}
-                onPatch={patchCurrent}
-                onLookup={doLookup}
-                onToggleFavorite={toggleFavorite}
-                onToggleInspector={(target) => {
-                  if (target) {
-                    setTab(target);
-                    setInspectorOpen(true);
-                  } else {
-                    setInspectorOpen((v) => !v);
-                  }
-                }}
-                onSettingsChange={updateSettings}
-                toast={pushToast}
-              />
+              {current.kind === 'pdf' ? (
+                <PdfReader
+                  article={current}
+                  settings={settings}
+                  favoriteTerms={favoriteTerms}
+                  inspectorOpen={inspectorOpen}
+                  onBack={() => {
+                    setView({ name: 'library' });
+                    refreshArticles();
+                  }}
+                  onPatch={patchCurrent}
+                  onLookup={doLookup}
+                  onToggleFavorite={toggleFavorite}
+                  onToggleInspector={(target) => {
+                    if (target) {
+                      setTab(target);
+                      setInspectorOpen(true);
+                    } else {
+                      setInspectorOpen((v) => !v);
+                    }
+                  }}
+                  onSettingsChange={updateSettings}
+                  toast={pushToast}
+                />
+              ) : (
+                <Reader
+                  article={current}
+                  settings={settings}
+                  favoriteTerms={favoriteTerms}
+                  focusHighlightId={focusHl}
+                  inspectorOpen={inspectorOpen}
+                  onBack={() => {
+                    setView({ name: 'library' });
+                    refreshArticles();
+                  }}
+                  onPatch={patchCurrent}
+                  onLookup={doLookup}
+                  onToggleFavorite={toggleFavorite}
+                  onToggleInspector={(target) => {
+                    if (target) {
+                      setTab(target);
+                      setInspectorOpen(true);
+                    } else {
+                      setInspectorOpen((v) => !v);
+                    }
+                  }}
+                  onSettingsChange={updateSettings}
+                  toast={pushToast}
+                  onReimport={pickFiles}
+                />
+              )}
               {inspectorOpen && (
                 <Inspector
                   tab={tab}

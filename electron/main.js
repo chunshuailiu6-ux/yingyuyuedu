@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, clipboard } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const { Store, DEFAULT_SETTINGS } = require('./store');
 const translate = require('./translate');
 const { extractPdf } = require('./pdf-text');
@@ -48,8 +49,13 @@ function readTextFile(filePath) {
   return decodeBuffer(buf);
 }
 
-// PDFs cannot be decoded as text in the renderer, so the main process pulls
-// out paragraphs and hands them over already reflowed.
+// PDF 不做重排：原文件复制进 data/pdfs，阅读页按页原样渲染。
+function pdfDir() {
+  const dir = path.join(app.getPath('userData'), 'data', 'pdfs');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 async function readImport(filePath) {
   const name = path.basename(filePath);
   const ext = path.extname(filePath).toLowerCase();
@@ -57,11 +63,16 @@ async function readImport(filePath) {
   if (stat.size > 200 * 1024 * 1024) throw new Error('文件太大（上限 200MB）');
 
   if (ext === '.pdf') {
-    const parsed = await extractPdf(filePath, { fileName: name });
+    // 页面按 PDF 本身显示，文本只用来统计字数、查词上下文和搜索
+    const parsed = await extractPdf(filePath, { fileName: name, allowEmpty: true });
+    const pdfFile = `${crypto.randomUUID()}.pdf`;
+    fs.copyFileSync(filePath, path.join(pdfDir(), pdfFile));
     return {
       name,
       path: filePath,
       ext,
+      kind: 'pdf',
+      pdfFile,
       paragraphs: parsed.paragraphs,
       title: parsed.title,
       pages: parsed.pages,
@@ -166,7 +177,33 @@ function registerIpc() {
   ipcMain.handle('articles:get', (_e, id) => store.getArticle(id));
   ipcMain.handle('articles:create', (_e, payload) => store.createArticle(payload || {}));
   ipcMain.handle('articles:update', (_e, { id, patch }) => store.updateArticle(id, patch));
-  ipcMain.handle('articles:delete', (_e, id) => store.deleteArticle(id));
+  ipcMain.handle('articles:delete', (_e, id) => {
+    const article = store.getArticle(id);
+    const done = store.deleteArticle(id);
+    // 顺带清掉属于这篇文章的 PDF 副本
+    if (done && article && article.pdfFile) {
+      const file = path.join(pdfDir(), path.basename(article.pdfFile));
+      try {
+        fs.unlinkSync(file);
+      } catch {
+        /* 已经不在了 */
+      }
+    }
+    return done;
+  });
+
+  // 阅读页要按原样渲染，把 PDF 二进制交给渲染进程
+  ipcMain.handle('pdf:data', (_e, id) => {
+    const article = store.getArticle(id);
+    if (!article || !article.pdfFile) return null;
+    const file = path.join(pdfDir(), path.basename(article.pdfFile));
+    try {
+      const buf = fs.readFileSync(file);
+      return { data: new Uint8Array(buf), size: buf.length, name: article.source || 'article.pdf' };
+    } catch (err) {
+      return { error: err.message };
+    }
+  });
 
   ipcMain.handle('favorites:list', () => store.listFavorites());
   ipcMain.handle('favorites:add', (_e, fav) => store.addFavorite(fav || {}));

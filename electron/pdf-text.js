@@ -310,6 +310,10 @@ async function extractPdf(filePath, options = {}) {
   await doc.destroy();
 
   if (rawChars < 40) {
+    // 扫描件：阅读页本来就按原样显示，文本只是附带信息，允许为空
+    if (options.allowEmpty) {
+      return { paragraphs: [], pages: pageCount, title: (metaTitle || fileName || '').trim() };
+    }
     throw new Error(
       '这份 PDF 里没有可提取的文字（可能是扫描件或图片）。可以用 OCR 工具转成文本后再导入。'
     );
@@ -350,7 +354,12 @@ async function extractPdf(filePath, options = {}) {
     cleaned.push(text);
   }
 
-  if (!cleaned.length) throw new Error('没能从这份 PDF 里还原出可读的段落');
+  if (!cleaned.length) {
+    if (options.allowEmpty) {
+      return { paragraphs: [], pages: pageCount, title: (metaTitle || fileName || '').trim() };
+    }
+    throw new Error('没能从这份 PDF 里还原出可读的段落');
+  }
 
   // 期刊类 PDF 的页眉页脚会混进正文：「经济学人-科技 2026-09-21 4 分钟音频 原文」
   // 「来源：每日英语听力 · 经济学人」。这些整段没有英文、形态又很固定，直接丢掉，

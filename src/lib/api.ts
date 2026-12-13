@@ -1,4 +1,4 @@
-import type { NativeApi } from '../types';
+import type { Article, NativeApi } from '../types';
 
 declare global {
   interface Window {
@@ -59,10 +59,12 @@ function createPreviewApi(): NativeApi {
         const paragraphs = (payload.paragraphs || String(payload.text || '').split(/\n{2,}/))
           .map((p: string) => p.trim())
           .filter(Boolean);
-        const article = {
+        const article: Article = {
           id: uid(),
           title: payload.title || paragraphs[0]?.slice(0, 60) || '未命名文章',
           source: payload.source || '',
+          kind: payload.kind === 'pdf' ? 'pdf' : 'text',
+          pdfFile: payload.pdfFile,
           pages: payload.pages || 0,
           translations: payload.translations?.some(Boolean) ? payload.translations : undefined,
           createdAt: now,
@@ -145,6 +147,7 @@ function createPreviewApi(): NativeApi {
     clearCache: async () => true,
     importFiles: async () => [],
     readDropped: async () => [],
+    pdfData: async () => null,
     pathForFile: () => '',
     openBackup: async () => '',
     backupNow: async () => ({ dir: '', snapshots: 0, latest: '', created: null }),

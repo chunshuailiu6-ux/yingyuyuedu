@@ -51,6 +51,8 @@ interface Props {
   onToggleInspector: (tab?: 'trans' | 'favs' | 'notes') => void;
   onSettingsChange: (patch: Partial<Settings>) => void;
   toast: (message: string, kind?: 'info' | 'error') => void;
+  /** 早期导入的 PDF 是重排文本，重新导入就能按原样显示 */
+  onReimport?: () => void;
 }
 
 interface ToolbarState {
@@ -73,6 +75,7 @@ export function Reader({
   onToggleInspector,
   onSettingsChange,
   toast,
+  onReimport,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -984,6 +987,14 @@ export function Reader({
                 </>
               ) : null}
             </div>
+            {onReimport && /\.pdf$/i.test(article.source || '') ? (
+              <div className="pdf-hint">
+                这篇是从 PDF 里提取文字重排的，分栏、题号这些原样会走形。
+                <button className="link-btn" onClick={onReimport}>
+                  重新导入同一个 PDF，按原样显示
+                </button>
+              </div>
+            ) : null}
           </header>
 
           <div className="article-body" {...bodyProps}>

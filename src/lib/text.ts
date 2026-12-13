@@ -70,13 +70,17 @@ export function titleFromFileName(name: string): string {
 
 import { pairBilingual } from './sentences';
 
-export function fileToParagraphs(file: {
-  text?: string;
-  ext?: string;
-  name?: string;
-  paragraphs?: string[];
-  title?: string;
-}): {
+export function fileToParagraphs(
+  file: {
+    text?: string;
+    ext?: string;
+    name?: string;
+    paragraphs?: string[];
+    title?: string;
+  },
+  /** PDF 原文模式下不做双语配对，文本保持提取时的原样（只用于字数与查词上下文） */
+  opts: { raw?: boolean } = {}
+): {
   title: string;
   paragraphs: string[];
   translations: string[];
@@ -88,6 +92,13 @@ export function fileToParagraphs(file: {
 
   // PDFs arrive already reflowed from the main process.
   if (Array.isArray(file.paragraphs) && file.paragraphs.length) {
+    if (opts.raw) {
+      return {
+        title: (file.title || '').trim() || title,
+        paragraphs: file.paragraphs.map((p) => String(p).trim()).filter(Boolean),
+        translations: [],
+      };
+    }
     const paired = pairBilingual(file.paragraphs);
     return {
       title: (file.title || '').trim() || title,

@@ -66,6 +66,7 @@ function articleMeta(article) {
     id: article.id,
     title: article.title,
     source: article.source || '',
+    kind: article.kind === 'pdf' ? 'pdf' : 'text',
     createdAt: article.createdAt,
     updatedAt: article.updatedAt,
     lastOpenedAt: article.lastOpenedAt || 0,
@@ -140,7 +141,7 @@ class Store {
     return articleMeta(article);
   }
 
-  createArticle({ title, text, paragraphs, source, pages, translations }) {
+  createArticle({ title, text, paragraphs, source, pages, translations, kind, pdfFile }) {
     const now = Date.now();
     const paras = Array.isArray(paragraphs) && paragraphs.length ? paragraphs : toParagraphs(text);
     const clean = paras.map((p) => String(p).trim()).filter(Boolean);
@@ -149,6 +150,8 @@ class Store {
       id: crypto.randomUUID(),
       title: (title || '').trim() || (clean[0] ? clean[0].split(/[.!?]/)[0].slice(0, 60) : '未命名文章'),
       source: source || '',
+      kind: kind === 'pdf' ? 'pdf' : 'text',
+      pdfFile: kind === 'pdf' ? String(pdfFile || '') : undefined,
       pages: Number(pages) > 0 ? Number(pages) : 0,
       translations: zh.some(Boolean) ? zh : undefined,
       createdAt: now,
